@@ -3,12 +3,22 @@
 from __future__ import annotations
 
 import argparse
+import ctypes
 import sys
 import webbrowser
 from pathlib import Path
 from typing import Any
 
 from engine.drift import DriftError, detect_drift
+from engine.paths import (
+    APP_ROOT,
+    BASELINE_PATH,
+    COLLECTOR_PATH,
+    REPORTS_DIR,
+    RULES_PATH,
+    SCANS_DIR,
+    is_frozen,
+)
 from engine.runner import (
     CollectorError,
     execute_scan,
@@ -17,21 +27,14 @@ from engine.runner import (
 from engine.scorer import ScorerError, build_report
 from reporting.generator import ReportError, generate_html_report
 
-PROJECT_ROOT = Path(__file__).resolve().parent
-COLLECTOR_PATH = PROJECT_ROOT / "collector" / "audit.ps1"
-SCANS_DIR = PROJECT_ROOT / "data" / "scans"
-BASELINE_PATH = PROJECT_ROOT / "data" / "baseline.json"
-RULES_PATH = PROJECT_ROOT / "config" / "rules.json"
-REPORTS_DIR = PROJECT_ROOT / "reports"
-
 
 def _format_rel_path(path_value: Path | str | None) -> str:
-    """Display path relative to PROJECT_ROOT when possible for clean terminal output."""
+    """Display path relative to APP_ROOT when possible for clean terminal output."""
     if path_value is None:
         return "N/A"
     path_obj = Path(path_value)
     try:
-        return str(path_obj.resolve().relative_to(PROJECT_ROOT))
+        return str(path_obj.resolve().relative_to(APP_ROOT))
     except ValueError:
         return str(path_obj)
 
@@ -39,7 +42,7 @@ def _format_rel_path(path_value: Path | str | None) -> str:
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Parse CLI flags for the Windows Hardening & Drift Auditor."""
     parser = argparse.ArgumentParser(
-        prog="main.py",
+        prog="WinDriftAuditor.exe" if is_frozen() else "main.py",
         description=(
             "Windows Hardening & Drift Auditor: executes the read-only PowerShell "
             "collector, scores compliance against config/rules.json, detects "
@@ -59,6 +62,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--open",
         action="store_true",
         help="Open the generated HTML dashboard report in the default web browser.",
+    )
+    parser.add_argument(
+        "--no-open",
+        action="store_true",
+        help=(
+            "Do not automatically open the HTML report in the browser "
+            "(useful when scripting WinDriftAuditor.exe)."
+        ),
     )
     return parser.parse_args(argv)
 
@@ -182,6 +193,31 @@ def print_report(
         print(f"[OK] HTML report saved to: {_format_rel_path(report_path)}")
 
 
+def _should_open_report(args: argparse.Namespace) -> bool:
+    """Return True if the HTML dashboard should be opened automatically."""
+    if getattr(args, "no_open", False):
+        return False
+    if getattr(args, "open", False):
+        return True
+    return is_frozen()
+
+
+def _launched_from_explorer() -> bool:
+    """Return True only when a frozen Windows .exe was launched directly from Explorer."""
+    if not is_frozen() or sys.platform != "win32":
+        return False
+    if sys.stdin is None or sys.stdout is None:
+        return False
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        return False
+    try:
+        process_ids = (ctypes.c_ulong * 2)()
+        count = ctypes.windll.kernel32.GetConsoleProcessList(process_ids, 2)  # type: ignore[attr-defined]
+        return count <= 1
+    except (AttributeError, OSError):
+        return False
+
+
 def main(argv: list[str] | None = None) -> int:
     """Orchestrate scan collection, baseline comparison, scoring, and HTML reporting."""
     args = parse_args(argv)
@@ -213,7 +249,7 @@ def main(argv: list[str] | None = None) -> int:
             report_path=report_path,
         )
 
-        if args.open:
+        if _should_open_report(args):
             opened = webbrowser.open(report_path.resolve().as_uri())
             if opened:
                 print(
@@ -229,6 +265,13 @@ def main(argv: list[str] | None = None) -> int:
     except (CollectorError, DriftError, ScorerError, ReportError, OSError) as exc:
         print(f"[ERROR] {exc}", file=sys.stderr)
         return 1
+    finally:
+        if not args.no_open and _launched_from_explorer():
+            print()
+            try:
+                input("Press Enter to close this window...")
+            except (EOFError, KeyboardInterrupt):
+                pass
 
 
 if __name__ == "__main__":

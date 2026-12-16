@@ -8,9 +8,9 @@ from pathlib import Path
 from typing import Any
 
 from engine.drift import DRIFT_IMPROVEMENT, DRIFT_NO_BASELINE, DRIFT_REGRESSION
+from engine.paths import RULES_PATH
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_RULES_PATH = PROJECT_ROOT / "config" / "rules.json"
+DEFAULT_RULES_PATH = RULES_PATH
 
 
 class ScorerError(RuntimeError):

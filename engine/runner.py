@@ -8,10 +8,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_COLLECTOR_PATH = PROJECT_ROOT / "collector" / "audit.ps1"
-DEFAULT_SCANS_DIR = PROJECT_ROOT / "data" / "scans"
-DEFAULT_BASELINE_PATH = PROJECT_ROOT / "data" / "baseline.json"
+from engine.paths import BASELINE_PATH, COLLECTOR_PATH, SCANS_DIR
+
+DEFAULT_COLLECTOR_PATH = COLLECTOR_PATH
+DEFAULT_SCANS_DIR = SCANS_DIR
+DEFAULT_BASELINE_PATH = BASELINE_PATH
 
 VALID_CHECK_STATUSES = frozenset({"PASS", "FAIL", "ERROR"})
 

@@ -129,6 +129,44 @@ pip install -r requirements.txt
 
 ---
 
+## Portable Offline Windows `.exe` (USB Usage)
+
+To audit a Windows 11 laptop that has **no Git, no Python, and no internet connection**, use the standalone `WinDriftAuditor.exe` binary built via PyInstaller (`--onefile`).
+
+### 1. Get `WinDriftAuditor.exe`
+- **From GitHub Actions (Automated Build):** Open the repository's **Actions** tab -> **Build Portable Windows EXE** -> download the `WinDriftAuditor-Windows-x64` artifact (contains `WinDriftAuditor.exe` and `WinDriftAuditor.exe.sha256`).
+- **Or build locally on Windows:**
+  ```powershell
+  .\build_exe.ps1
+  ```
+
+### 2. Verify Integrity (Optional)
+```powershell
+Get-FileHash .\WinDriftAuditor.exe -Algorithm SHA256
+Get-Content .\WinDriftAuditor.exe.sha256
+```
+
+### 3. Run Directly From a USB Drive
+Copy `WinDriftAuditor.exe` onto a USB drive and plug it into the target Windows 11 laptop:
+- **Zero-CLI / Explorer usage:** Right-click `WinDriftAuditor.exe` -> **Run as administrator** (recommended so BitLocker and SMBv1 are evaluated). It runs the read-only audit, automatically opens the HTML dashboard in the default browser, and pauses before closing the window.
+- **CLI usage from PowerShell on the USB drive:**
+  ```powershell
+  # Capture a baseline on the target laptop (saved next to the .exe)
+  .\WinDriftAuditor.exe --set-baseline
+
+  # Run a drift comparison scan and open the HTML dashboard
+  .\WinDriftAuditor.exe
+
+  # Run headless / scripted without opening the browser
+  .\WinDriftAuditor.exe --no-open
+  ```
+
+All persistent outputs (`data\baseline.json`, `data\scans\`, and `reports\`) are automatically created **next to `WinDriftAuditor.exe`** on the USB drive, while bundled read-only templates and scripts stay isolated inside the package.
+
+> **Security Note (BTS Defense):** Because this binary is unsigned, Windows Defender SmartScreen may display an "Unknown publisher" warning when run on another PC; in production environments, internal security tools are signed with an Authenticode code-signing certificate.
+
+---
+
 ## Build Milestones
 
 - [x] **Milestone 1 — Scaffolding & Rules:** Folder layout, `.gitignore`, `requirements.txt`, `README.md`, and `config/rules.json` with 5 foundational Windows 11 checks.

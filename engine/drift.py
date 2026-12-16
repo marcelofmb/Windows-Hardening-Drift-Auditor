@@ -6,8 +6,9 @@ import json
 from pathlib import Path
 from typing import Any
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_BASELINE_PATH = PROJECT_ROOT / "data" / "baseline.json"
+from engine.paths import BASELINE_PATH
+
+DEFAULT_BASELINE_PATH = BASELINE_PATH
 
 DRIFT_REGRESSION = "REGRESSION"
 DRIFT_IMPROVEMENT = "IMPROVEMENT"

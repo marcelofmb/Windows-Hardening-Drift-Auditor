@@ -14,10 +14,11 @@ except ImportError:  # pragma: no cover - handled cleanly at render time
     TemplateError = Exception  # type: ignore[assignment,misc]
     select_autoescape = None  # type: ignore[assignment]
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_TEMPLATES_DIR = Path(__file__).resolve().parent
+from engine.paths import APP_ROOT, REPORTS_DIR, TEMPLATES_DIR
+
+DEFAULT_TEMPLATES_DIR = TEMPLATES_DIR
 DEFAULT_TEMPLATE_NAME = "template.html"
-DEFAULT_REPORTS_DIR = PROJECT_ROOT / "reports"
+DEFAULT_REPORTS_DIR = REPORTS_DIR
 
 _SEVERITY_RANK = {
     "CRITICAL": 0,
@@ -73,12 +74,12 @@ def _score_theme(score: dict[str, Any]) -> str:
 
 
 def _format_scan_file(scan_file: str | Path | None) -> str:
-    """Format scan archive path relative to PROJECT_ROOT when possible."""
+    """Format scan archive path relative to APP_ROOT when possible."""
     if scan_file is None:
         return "N/A"
     path_obj = Path(scan_file)
     try:
-        return str(path_obj.resolve().relative_to(PROJECT_ROOT))
+        return str(path_obj.resolve().relative_to(APP_ROOT))
     except ValueError:
         return str(path_obj)
 

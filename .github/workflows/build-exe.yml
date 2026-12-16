@@ -1,0 +1,120 @@
+name: Build Portable Windows EXE
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-exe:
+    name: Build WinDriftAuditor.exe (Windows x64)
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies and PyInstaller
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+
+      - name: Build WinDriftAuditor.exe (--onefile)
+        shell: pwsh
+        run: |
+          python -m PyInstaller `
+            --noconfirm `
+            --clean `
+            --onefile `
+            --console `
+            --name WinDriftAuditor `
+            --add-data "collector\audit.ps1;collector" `
+            --add-data "config\rules.json;config" `
+            --add-data "reporting\template.html;reporting" `
+            --hidden-import jinja2 `
+            --hidden-import markupsafe `
+            main.py
+
+          if (-not (Test-Path "dist\WinDriftAuditor.exe")) {
+            throw "Build failed: dist\WinDriftAuditor.exe was not generated."
+          }
+
+          $hashObj = Get-FileHash -Path "dist\WinDriftAuditor.exe" -Algorithm SHA256
+          $checksumLine = "$($hashObj.Hash.ToLowerInvariant())  WinDriftAuditor.exe"
+          [System.IO.File]::WriteAllText(
+            (Join-Path (Get-Location) "dist\WinDriftAuditor.exe.sha256"),
+            "$checksumLine`r`n",
+            [System.Text.ASCIIEncoding]::new()
+          )
+          Write-Host "SHA-256: $checksumLine"
+
+      - name: Run isolated USB-simulation smoke test
+        shell: pwsh
+        run: |
+          $usbDir = Join-Path $env:RUNNER_TEMP "usb_smoke_test"
+          if (Test-Path $usbDir) {
+            Remove-Item -Recurse -Force $usbDir
+          }
+          New-Item -ItemType Directory -Path $usbDir | Out-Null
+          Copy-Item "dist\WinDriftAuditor.exe" -Destination $usbDir
+
+          Push-Location $usbDir
+          try {
+            .\WinDriftAuditor.exe --help
+            if ($LASTEXITCODE -ne 0) { throw "Help check exited with code $LASTEXITCODE" }
+
+            .\WinDriftAuditor.exe --set-baseline --no-open
+            if ($LASTEXITCODE -ne 0) { throw "Baseline scan exited with code $LASTEXITCODE" }
+
+            if (-not (Test-Path "data\baseline.json")) {
+              throw "Expected data\baseline.json beside WinDriftAuditor.exe"
+            }
+            $scans = Get-ChildItem "data\scans\scan_*.json" -ErrorAction SilentlyContinue
+            if (-not $scans -or $scans.Count -lt 1) {
+              throw "Expected at least one scan file under data\scans"
+            }
+            $reports = Get-ChildItem "reports\report_*.html" -ErrorAction SilentlyContinue
+            if (-not $reports -or $reports.Count -lt 1) {
+              throw "Expected at least one HTML report under reports"
+            }
+
+            .\WinDriftAuditor.exe --no-open
+            if ($LASTEXITCODE -ne 0) { throw "Comparison scan exited with code $LASTEXITCODE" }
+          }
+          finally {
+            Pop-Location
+          }
+
+      - name: Upload Windows executable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WinDriftAuditor-Windows-x64
+          path: |
+            dist/WinDriftAuditor.exe
+            dist/WinDriftAuditor.exe.sha256
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Publish GitHub Release on version tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" `
+            "dist/WinDriftAuditor.exe" `
+            "dist/WinDriftAuditor.exe.sha256" `
+            --title "WinDriftAuditor ${{ github.ref_name }}" `
+            --notes "Portable offline Windows 11 x64 executable and SHA-256 checksum."
