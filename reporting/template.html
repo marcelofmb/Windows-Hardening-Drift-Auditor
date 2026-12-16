@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Windows Hardening &amp; Drift Audit Report — {{ report.host.hostname }}</title>
+  <style>
+    :root {
+      --bg-page: #f8fafc;
+      --bg-card: #ffffff;
+      --bg-muted: #f1f5f9;
+      --bg-header: #0f172a;
+      --bg-header-meta: #1e293b;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text-main: #0f172a;
+      --text-secondary: #334155;
+      --text-muted: #64748b;
+
+      --emerald-bg: #d1fae5;
+      --emerald-text: #065f46;
+      --emerald-border: #6ee7b7;
+
+      --crimson-bg: #fee2e2;
+      --crimson-text: #991b1b;
+      --crimson-border: #fca5a5;
+      --crimson-accent: #dc2626;
+
+      --amber-bg: #fef3c7;
+      --amber-text: #92400e;
+      --amber-border: #fcd34d;
+      --amber-accent: #d97706;
+
+      --blue-bg: #dbeafe;
+      --blue-text: #1e40af;
+      --blue-border: #93c5fd;
+
+      --slate-bg: #f1f5f9;
+      --slate-text: #334155;
+      --slate-border: #cbd5e1;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 24px 16px 48px;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+      font-size: 15px;
+      line-height: 1.55;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+
+    code, .mono {
+      font-family: "Cascadia Code", "Consolas", "Courier New", monospace;
+      font-size: 0.9em;
+    }
+
+    /* Header */
+    .report-header {
+      background-color: var(--bg-header);
+      color: #f8fafc;
+      border-radius: 12px;
+      padding: 24px 28px;
+      margin-bottom: 20px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+    }
+
+    .header-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .report-title {
+      margin: 0 0 4px;
+      font-size: 1.55rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: #ffffff;
+    }
+
+    .report-subtitle {
+      margin: 0;
+      color: #cbd5e1;
+      font-size: 0.95rem;
+    }
+
+    .readonly-pill {
+      display: inline-block;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background-color: rgba(16, 185, 129, 0.18);
+      border: 1px solid rgba(110, 231, 183, 0.45);
+      color: #a7f3d0;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(148, 163, 184, 0.25);
+    }
+
+    .meta-item {
+      background-color: var(--bg-header-meta);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 8px;
+      padding: 10px 14px;
+    }
+
+    .meta-label {
+      display: block;
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #94a3b8;
+      margin-bottom: 3px;
+      font-weight: 600;
+    }
+
+    .meta-value {
+      display: block;
+      font-size: 0.92rem;
+      color: #f1f5f9;
+      font-weight: 600;
+      word-break: break-word;
+    }
+
+    /* Alert Banners */
+    .banner {
+      border-radius: 10px;
+      padding: 16px 20px;
+      margin-bottom: 16px;
+      border: 1px solid;
+      border-left-width: 6px;
+    }
+
+    .banner-title {
+      margin: 0 0 6px;
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .banner p {
+      margin: 0;
+      font-size: 0.93rem;
+    }
+
+    .banner ul {
+      margin: 8px 0 0;
+      padding-left: 20px;
+      font-size: 0.92rem;
+    }
+
+    .banner li + li {
+      margin-top: 4px;
+    }
+
+    .banner-danger {
+      background-color: var(--crimson-bg);
+      border-color: var(--crimson-border);
+      border-left-color: var(--crimson-accent);
+      color: var(--crimson-text);
+    }
+
+    .banner-warning {
+      background-color: var(--amber-bg);
+      border-color: var(--amber-border);
+      border-left-color: var(--amber-accent);
+      color: var(--amber-text);
+    }
+
+    .banner-success {
+      background-color: var(--emerald-bg);
+      border-color: var(--emerald-border);
+      border-left-color: #059669;
+      color: var(--emerald-text);
+    }
+
+    /* KPI Summary Cards */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 14px;
+      margin-bottom: 28px;
+    }
+
+    .kpi-card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+
+    .kpi-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .kpi-value {
+      font-size: 1.95rem;
+      font-weight: 800;
+      line-height: 1.15;
+      color: var(--text-main);
+      margin-bottom: 4px;
+    }
+
+    .kpi-sub {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .kpi-score-excellent { border-top: 4px solid #059669; }
+    .kpi-score-excellent .kpi-value { color: #065f46; }
+    .kpi-score-good { border-top: 4px solid #2563eb; }
+    .kpi-score-good .kpi-value { color: #1e40af; }
+    .kpi-score-fair { border-top: 4px solid #d97706; }
+    .kpi-score-fair .kpi-value { color: #92400e; }
+    .kpi-score-poor { border-top: 4px solid #dc2626; }
+    .kpi-score-poor .kpi-value { color: #991b1b; }
+    .kpi-score-incomplete { border-top: 4px solid #64748b; }
+    .kpi-score-incomplete .kpi-value { color: #475569; }
+
+    .kpi-pass .kpi-value { color: var(--emerald-text); }
+    .kpi-fail .kpi-value { color: var(--crimson-text); }
+    .kpi-error .kpi-value { color: var(--amber-text); }
+    .kpi-regression-active {
+      background-color: #fff5f5;
+      border-color: var(--crimson-border);
+    }
+    .kpi-regression-active .kpi-value { color: var(--crimson-text); }
+
+    /* Section Headings */
+    .section-heading {
+      margin: 0 0 14px;
+      font-size: 1.18rem;
+      font-weight: 700;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .subsection-heading {
+      margin: 24px 0 12px;
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+
+    /* Badges */
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+
+    .badge-pass, .badge-improvement {
+      background-color: var(--emerald-bg);
+      color: var(--emerald-text);
+      border-color: var(--emerald-border);
+    }
+
+    .badge-fail, .badge-regression, .badge-critical {
+      background-color: var(--crimson-bg);
+      color: var(--crimson-text);
+      border-color: var(--crimson-border);
+    }
+
+    .badge-error, .badge-high {
+      background-color: var(--amber-bg);
+      color: var(--amber-text);
+      border-color: var(--amber-border);
+    }
+
+    .badge-medium, .badge-new, .badge-changed {
+      background-color: var(--blue-bg);
+      color: var(--blue-text);
+      border-color: var(--blue-border);
+    }
+
+    .badge-low, .badge-unchanged, .badge-no_baseline {
+      background-color: var(--slate-bg);
+      color: var(--slate-text);
+      border-color: var(--slate-border);
+    }
+
+    .badge-id {
+      background-color: #0f172a;
+      color: #f8fafc;
+      font-family: "Cascadia Code", "Consolas", "Courier New", monospace;
+    }
+
+    /* Finding Cards */
+    .finding-card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border);
+      border-left-width: 6px;
+      border-radius: 10px;
+      padding: 18px 20px;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+
+    .finding-fail { border-left-color: var(--crimson-accent); }
+    .finding-error { border-left-color: var(--amber-accent); }
+    .finding-pass { border-left-color: #10b981; }
+    .finding-regression {
+      border-color: var(--crimson-border);
+      border-left-color: var(--crimson-accent);
+      background-color: #fffafa;
+    }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .card-title-wrap {
+      flex: 1 1 320px;
+    }
+
+    .card-title {
+      margin: 0 0 4px;
+      font-size: 1.08rem;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .card-meta-line {
+      font-size: 0.84rem;
+      color: var(--text-muted);
+    }
+
+    .badge-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .regression-callout {
+      background-color: var(--crimson-bg);
+      color: var(--crimson-text);
+      border: 1px solid var(--crimson-border);
+      border-radius: 6px;
+      padding: 8px 12px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      margin-bottom: 14px;
+    }
+
+    .state-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .state-box {
+      background-color: var(--bg-muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+    }
+
+    .state-label {
+      display: block;
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .state-value {
+      display: block;
+      font-family: "Cascadia Code", "Consolas", "Courier New", monospace;
+      font-size: 0.86rem;
+      color: var(--text-main);
+      word-break: break-word;
+    }
+
+    .plain-english-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 16px;
+    }
+
+    .info-block h4 {
+      margin: 0 0 6px;
+      font-size: 0.88rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+    }
+
+    .info-block p {
+      margin: 0;
+      font-size: 0.93rem;
+      color: var(--text-main);
+    }
+
+    .ref-tag {
+      display: inline-block;
+      margin-top: 8px;
+      padding: 3px 8px;
+      border-radius: 5px;
+      background-color: var(--slate-bg);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+
+    .fix-steps {
+      margin: 0;
+      padding-left: 20px;
+      font-size: 0.92rem;
+      color: var(--text-main);
+    }
+
+    .fix-steps li + li {
+      margin-top: 5px;
+    }
+
+    /* Compact Collapsible Passing Checks */
+    details.pass-card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border);
+      border-left: 5px solid #10b981;
+      border-radius: 10px;
+      margin-bottom: 10px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+    }
+
+    details.pass-card summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    details.pass-card summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .pass-summary-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      flex: 1 1 320px;
+    }
+
+    .pass-summary-title {
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .pass-summary-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pass-summary-hint {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .pass-details-body {
+      padding: 0 18px 18px;
+      border-top: 1px solid var(--border);
+      margin-top: 2px;
+      padding-top: 14px;
+    }
+
+    .empty-state {
+      background-color: var(--emerald-bg);
+      border: 1px solid var(--emerald-border);
+      color: var(--emerald-text);
+      border-radius: 10px;
+      padding: 14px 18px;
+      font-weight: 600;
+      margin-bottom: 18px;
+    }
+
+    /* Footer */
+    .report-footer {
+      margin-top: 32px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border-strong);
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    @media print {
+      body {
+        background-color: #ffffff;
+        padding: 0;
+      }
+      .report-header,
+      .banner,
+      .kpi-card,
+      .finding-card,
+      details.pass-card {
+        box-shadow: none;
+        break-inside: avoid;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .pass-summary-hint {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Header -->
+    <header class="report-header">
+      <div class="header-top">
+        <div>
+          <h1 class="report-title">Windows Hardening &amp; Drift Audit Report</h1>
+          <p class="report-subtitle">Profile: {{ report.profile }}</p>
+        </div>
+        <span class="readonly-pill">Read-Only Collector Audit</span>
+      </div>
+
+      <div class="meta-grid">
+        <div class="meta-item">
+          <span class="meta-label">Hostname</span>
+          <span class="meta-value">{{ report.host.hostname }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">OS Version</span>
+          <span class="meta-value">{{ report.host.os_version }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Scan Timestamp (UTC)</span>
+          <span class="meta-value mono">{{ report.host.scan_timestamp }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Baseline Comparison</span>
+          <span class="meta-value">
+            {% if baseline_updated %}
+              New baseline saved (data/baseline.json)
+            {% elif report.drift.baseline_exists %}
+              Compared to {{ report.drift.baseline_timestamp }}
+            {% else %}
+              Not performed (no baseline set)
+            {% endif %}
+          </span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Conditional Alert Banners -->
+    {% if report.alerts.regressions %}
+      <section class="banner banner-danger" role="alert">
+        <h2 class="banner-title">
+          Configuration Drift Alert: {{ report.alerts.regressions | length }} Security Regression(s) Detected
+        </h2>
+        <p>
+          One or more controls that previously passed in your known-good baseline are no longer compliant or could not be verified:
+        </p>
+        <ul>
+          {% for item in report.alerts.regressions %}
+            <li>
+              <strong>{{ item.check_id }}</strong> ({{ item.title }}):
+              transitioned from <code>{{ item.baseline_status }}</code> to <code>{{ item.status }}</code>
+            </li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endif %}
+
+    {% if report.alerts.improvements %}
+      <section class="banner banner-success" role="status">
+        <h2 class="banner-title">
+          Hardening Improvement: {{ report.alerts.improvements | length }} Control(s) Now Passing
+        </h2>
+        <ul>
+          {% for item in report.alerts.improvements %}
+            <li>
+              <strong>{{ item.check_id }}</strong> ({{ item.title }}):
+              improved from <code>{{ item.baseline_status }}</code> to <code>{{ item.status }}</code>
+            </li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endif %}
+
+    {% if report.score.error_count > 0 %}
+      <section class="banner banner-warning" role="alert">
+        <h2 class="banner-title">
+          Incomplete Host Visibility: {{ report.score.error_count }} Check(s) Returned ERROR
+        </h2>
+        <p>
+          Checks that encountered errors (
+          {%- for item in report.alerts.errors -%}
+            <code>{{ item.check_id }}</code>{% if not loop.last %}, {% endif %}
+          {%- endfor -%}
+          ) are excluded from the compliance score denominator so missing permissions do not distort evaluated controls
+          (current weight coverage: <strong>{{ "%.1f"|format(report.score.coverage_percent) }}%</strong>).
+          Re-run the audit from an <strong>Administrator</strong> PowerShell terminal for complete visibility.
+        </p>
+      </section>
+    {% endif %}
+
+    {% if not report.drift.baseline_exists %}
+      <section class="banner banner-warning" role="status">
+        <h2 class="banner-title">No Baseline Configured Yet</h2>
+        <p>
+          No baseline file was found at <code>data/baseline.json</code>, so configuration drift cannot be tracked yet.
+          Run <code>python main.py --set-baseline</code> (ideally as Administrator) to establish your known-good baseline.
+        </p>
+      </section>
+    {% endif %}
+
+    <!-- KPI Summary Cards -->
+    <section class="kpi-grid" aria-label="Audit Summary Metrics">
+      <div class="kpi-card kpi-score-{{ score_theme }}">
+        <div class="kpi-label">Compliance Score</div>
+        <div class="kpi-value">{{ "%.1f"|format(report.score.compliance_score) }}%</div>
+        <div class="kpi-sub">
+          {{ report.score.rating }} &middot; {{ report.score.passed_weight }}/{{ report.score.evaluated_weight }} pts evaluated
+        </div>
+      </div>
+
+      <div class="kpi-card kpi-pass">
+        <div class="kpi-label">Passed</div>
+        <div class="kpi-value">{{ report.score.pass_count }}</div>
+        <div class="kpi-sub">of {{ report.score.total_checks }} total controls</div>
+      </div>
+
+      <div class="kpi-card kpi-fail">
+        <div class="kpi-label">Failed</div>
+        <div class="kpi-value">{{ report.score.fail_count }}</div>
+        <div class="kpi-sub">require remediation</div>
+      </div>
+
+      <div class="kpi-card kpi-error">
+        <div class="kpi-label">Errors</div>
+        <div class="kpi-value">{{ report.score.error_count }}</div>
+        <div class="kpi-sub">{{ "%.1f"|format(report.score.coverage_percent) }}% weight coverage</div>
+      </div>
+
+      <div class="kpi-card {% if report.drift.summary.get('REGRESSION', 0) > 0 %}kpi-regression-active{% endif %}">
+        <div class="kpi-label">Regressions</div>
+        <div class="kpi-value">{{ report.drift.summary.get('REGRESSION', 0) }}</div>
+        <div class="kpi-sub">
+          {% if report.drift.baseline_exists %}
+            vs. saved baseline
+          {% else %}
+            baseline not set
+          {% endif %}
+        </div>
+      </div>
+    </section>
+
+    <!-- Plain-English Findings -->
+    <section aria-label="Plain-English Security Findings">
+      <h2 class="section-heading">
+        <span>Plain-English Security Findings</span>
+      </h2>
+
+      {% if attention_checks %}
+        <h3 class="subsection-heading">
+          Action Needed &amp; Unverified Controls ({{ attention_checks | length }})
+        </h3>
+
+        {% for check in attention_checks %}
+          <article class="finding-card {% if check.drift_status == 'REGRESSION' %}finding-regression{% elif check.status == 'FAIL' %}finding-fail{% else %}finding-error{% endif %}">
+            <div class="card-header">
+              <div class="card-title-wrap">
+                <h4 class="card-title">{{ check.title }}</h4>
+                <div class="card-meta-line">
+                  Category: {{ check.category }} &middot; Weight: {{ check.weight }} pts
+                  {% if check.requires_admin %} &middot; Requires Administrator{% endif %}
+                </div>
+              </div>
+              <div class="badge-group">
+                <span class="badge badge-id">{{ check.check_id }}</span>
+                <span class="badge badge-{{ check.severity | lower }}">{{ check.severity }}</span>
+                <span class="badge badge-{{ check.status | lower }}">{{ check.status }}</span>
+                <span class="badge badge-{{ check.drift_status | lower }}">DRIFT: {{ check.drift_status }}</span>
+              </div>
+            </div>
+
+            {% if check.drift_status == 'REGRESSION' %}
+              <div class="regression-callout">
+                Regression Detected: Baseline status was <code>{{ check.baseline_status }}</code>, current status is <code>{{ check.status }}</code>.
+              </div>
+            {% endif %}
+
+            <div class="state-grid">
+              <div class="state-box">
+                <span class="state-label">Observed State</span>
+                <span class="state-value">{{ check.current_value }}</span>
+              </div>
+              <div class="state-box">
+                <span class="state-label">Expected Secure State</span>
+                <span class="state-value">{{ check.expected_value }}</span>
+              </div>
+            </div>
+
+            <div class="plain-english-grid">
+              <div class="info-block">
+                <h4>Why This Matters</h4>
+                <p>{{ check.risk_and_attack_prevented }}</p>
+                {% if check.mitre_or_cis_reference %}
+                  <span class="ref-tag">{{ check.mitre_or_cis_reference }}</span>
+                {% endif %}
+              </div>
+              <div class="info-block">
+                <h4>How to Fix It</h4>
+                {% if check.remediation_steps %}
+                  <ol class="fix-steps">
+                    {% for step in check.remediation_steps %}
+                      <li>{{ step }}</li>
+                    {% endfor %}
+                  </ol>
+                {% else %}
+                  <p>No remediation steps defined in <code>config/rules.json</code>.</p>
+                {% endif %}
+              </div>
+            </div>
+          </article>
+        {% endfor %}
+      {% else %}
+        <div class="empty-state">
+          All audited Windows 11 controls passed with zero failures, errors, or regressions.
+        </div>
+      {% endif %}
+
+      {% if passed_checks %}
+        <h3 class="subsection-heading">
+          Passing Controls ({{ passed_checks | length }}) &mdash; Click any item to inspect details
+        </h3>
+
+        {% for check in passed_checks %}
+          <details class="pass-card">
+            <summary>
+              <div class="pass-summary-left">
+                <span class="badge badge-pass">{{ check.status }}</span>
+                <span class="badge badge-id">{{ check.check_id }}</span>
+                <span class="pass-summary-title">{{ check.title }}</span>
+              </div>
+              <div class="pass-summary-right">
+                <span class="badge badge-{{ check.severity | lower }}">{{ check.severity }}</span>
+                <span class="badge badge-{{ check.drift_status | lower }}">DRIFT: {{ check.drift_status }}</span>
+                <span class="pass-summary-hint">Click to expand</span>
+              </div>
+            </summary>
+
+            <div class="pass-details-body">
+              <div class="state-grid">
+                <div class="state-box">
+                  <span class="state-label">Observed State</span>
+                  <span class="state-value">{{ check.current_value }}</span>
+                </div>
+                <div class="state-box">
+                  <span class="state-label">Expected Secure State</span>
+                  <span class="state-value">{{ check.expected_value }}</span>
+                </div>
+              </div>
+
+              <div class="plain-english-grid">
+                <div class="info-block">
+                  <h4>Why This Matters</h4>
+                  <p>{{ check.risk_and_attack_prevented }}</p>
+                  {% if check.mitre_or_cis_reference %}
+                    <span class="ref-tag">{{ check.mitre_or_cis_reference }}</span>
+                  {% endif %}
+                </div>
+                <div class="info-block">
+                  <h4>How to Fix It (Reference)</h4>
+                  {% if check.remediation_steps %}
+                    <ol class="fix-steps">
+                      {% for step in check.remediation_steps %}
+                        <li>{{ step }}</li>
+                      {% endfor %}
+                    </ol>
+                  {% else %}
+                    <p>No remediation steps defined in <code>config/rules.json</code>.</p>
+                  {% endif %}
+                </div>
+              </div>
+            </div>
+          </details>
+        {% endfor %}
+      {% endif %}
+
+      {% if report.drift.removed_checks %}
+        <section class="banner banner-warning" style="margin-top: 16px;">
+          <h2 class="banner-title">Baseline Checks Missing from Current Scan</h2>
+          <ul>
+            {% for removed in report.drift.removed_checks %}
+              <li>
+                <code>{{ removed.check_id }}</code> (baseline status: <code>{{ removed.baseline_status }}</code>)
+              </li>
+            {% endfor %}
+          </ul>
+        </section>
+      {% endif %}
+    </section>
+
+    <footer class="report-footer">
+      <span>Generated at <span class="mono">{{ report.generated_at }}</span> &middot; Raw scan: <span class="mono">{{ scan_file_display }}</span></span>
+      <span>Windows Hardening &amp; Drift Auditor &middot; Read-Only &amp; Offline Self-Contained Report</span>
+    </footer>
+  </div>
+</body>
+</html>

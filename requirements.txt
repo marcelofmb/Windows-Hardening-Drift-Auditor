@@ -1,0 +1,2 @@
+# Minimal dependencies — core engine uses the Python 3 standard library.
+Jinja2>=3.1.0,<4.0.0

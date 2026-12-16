@@ -1,0 +1,93 @@
+{
+  "schema_version": "1.0",
+  "profile": "Windows 11 Foundational Hardening",
+  "description": "Plain-English security metadata, risk context, scoring weights, and operator remediation steps for the Windows Hardening & Drift Auditor. All automated checks are strictly read-only; remediation steps are manual guidance for administrators.",
+  "rules": {
+    "WIN-FW-01": {
+      "check_id": "WIN-FW-01",
+      "title": "Windows Defender Firewall (All Profiles Enabled)",
+      "category": "Network Security",
+      "severity": "HIGH",
+      "weight": 20,
+      "requires_admin": false,
+      "expected_value": "Domain=True, Private=True, Public=True",
+      "description": "Verifies that all three Windows Defender Firewall profiles (Domain, Private, and Public) are enabled.",
+      "risk_and_attack_prevented": "Prevents unauthorized inbound network connections, automated port scanning, lateral movement across local or public Wi-Fi networks, and direct exploitation of locally listening services (such as SMB, RDP, or WinRM).",
+      "mitre_or_cis_reference": "CIS Microsoft Windows 11 Benchmark Section 9 (Windows Defender Firewall)",
+      "remediation_steps": [
+        "Open Windows Security from the Start menu and select 'Firewall & network protection'.",
+        "Check Domain network, Private network, and Public network; if any profile is turned off, click it and toggle 'Microsoft Defender Firewall' to On.",
+        "Optional (Administrator PowerShell): Run 'Set-NetFirewallProfile -Profile Domain,Public,Private -Enabled True' to re-enable all three profiles at once."
+      ]
+    },
+    "WIN-AV-01": {
+      "check_id": "WIN-AV-01",
+      "title": "Microsoft Defender Real-Time Protection",
+      "category": "Endpoint Protection",
+      "severity": "CRITICAL",
+      "weight": 25,
+      "requires_admin": false,
+      "expected_value": "RealTimeProtectionEnabled=True",
+      "description": "Verifies that Microsoft Defender Antivirus real-time scanning is actively monitoring files and processes.",
+      "risk_and_attack_prevented": "Prevents malware, ransomware, trojans, and malicious scripts from executing silently on disk or in memory. Attackers frequently disable antivirus monitoring after gaining initial access (Defense Evasion, MITRE ATT&CK T1562.001) to deploy payloads undetected.",
+      "mitre_or_cis_reference": "CIS Microsoft Windows 11 Benchmark (Microsoft Defender Antivirus) / MITRE ATT&CK T1562.001",
+      "remediation_steps": [
+        "Open Windows Security from the Start menu and go to 'Virus & threat protection'.",
+        "Under 'Virus & threat protection settings', click 'Manage settings' and switch 'Real-time protection' to On.",
+        "Ensure 'Tamper Protection' is also switched On on the same screen to stop malware or unauthorized scripts from disabling Defender.",
+        "Optional (Administrator PowerShell): Run 'Set-MpPreference -DisableRealtimeMonitoring $false' if real-time monitoring was disabled by local preference."
+      ]
+    },
+    "WIN-SMB-01": {
+      "check_id": "WIN-SMB-01",
+      "title": "SMBv1 Legacy Protocol Disabled",
+      "category": "Legacy Protocols",
+      "severity": "CRITICAL",
+      "weight": 25,
+      "requires_admin": false,
+      "expected_value": "SMBv1 Disabled (EnableSMB1Protocol=False)",
+      "description": "Verifies that the deprecated SMBv1 file-sharing protocol is disabled on Windows 11.",
+      "risk_and_attack_prevented": "Prevents exploitation of critical remote code execution flaws such as EternalBlue (MS17-010), which powered wormable ransomware outbreaks like WannaCry and NotPetya. Also mitigates SMB relay and man-in-the-middle interception because SMBv1 lacks modern encryption and secure signing.",
+      "mitre_or_cis_reference": "CIS Microsoft Windows 11 Benchmark (Disable SMBv1) / MS17-010 (EternalBlue)",
+      "remediation_steps": [
+        "Open the Start menu, search for 'Turn Windows features on or off', and press Enter.",
+        "Scroll to 'SMB 1.0/CIFS File Sharing Support', uncheck it (and its sub-items), click OK, and restart the computer when prompted.",
+        "Optional (Administrator PowerShell): Run 'Disable-WindowsOptionalFeature -Online -FeatureName SMB1Protocol' and 'Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force'."
+      ]
+    },
+    "WIN-UAC-01": {
+      "check_id": "WIN-UAC-01",
+      "title": "User Account Control (UAC) Enabled",
+      "category": "Access Control",
+      "severity": "HIGH",
+      "weight": 15,
+      "requires_admin": false,
+      "expected_value": "EnableLUA=1, ConsentPromptBehaviorAdmin!=0",
+      "description": "Verifies that User Account Control (UAC) is enabled (EnableLUA=1) and configured to prompt administrators rather than silently auto-elevating (ConsentPromptBehaviorAdmin!=0).",
+      "risk_and_attack_prevented": "Prevents silent privilege escalation by malicious apps, drive-by downloads, or compromised user processes. Without active UAC prompts (including when the slider is set to 'Never notify'), malware running under an administrator's standard token can silently gain full administrative privileges to tamper with security controls or install persistence.",
+      "mitre_or_cis_reference": "CIS Microsoft Windows 11 Benchmark Section 2.3.17 (User Account Control) / MITRE ATT&CK T1548.002",
+      "remediation_steps": [
+        "Open the Start menu, search for 'Change User Account Control settings', and open the control panel dialog.",
+        "Move the slider to at least the default level (second notch from the top: 'Notify me only when apps try to make changes to my computer') or higher ('Always notify').",
+        "Click OK, confirm the prompt, and restart Windows if UAC (EnableLUA) was previously completely disabled."
+      ]
+    },
+    "WIN-BIT-01": {
+      "check_id": "WIN-BIT-01",
+      "title": "BitLocker OS Drive Encryption (C:)",
+      "category": "Data Protection",
+      "severity": "HIGH",
+      "weight": 15,
+      "requires_admin": true,
+      "expected_value": "C: ProtectionStatus=On, VolumeStatus=FullyEncrypted",
+      "description": "Verifies that BitLocker full-disk encryption is actively protecting the Windows operating system volume (C:).",
+      "risk_and_attack_prevented": "Protects sensitive data at rest against physical device theft, lost laptops, and offline disk extraction attacks. Without BitLocker, an attacker with physical access can remove the drive or boot a live USB OS to read files, dump local credentials (SAM/SYSTEM hives), or inject offline backdoors.",
+      "mitre_or_cis_reference": "CIS Microsoft Windows 11 Benchmark (BitLocker Drive Encryption) / NIST SP 800-111",
+      "remediation_steps": [
+        "Open Settings -> 'Privacy & security' -> 'Device encryption' (or Control Panel -> 'BitLocker Drive Encryption' on Windows 11 Pro/Enterprise).",
+        "Turn on encryption for the operating system drive (C:) and back up the 48-digit BitLocker recovery key to Entra ID, your Microsoft account, or secure offline storage.",
+        "Note: Querying BitLocker protection status from PowerShell requires running the terminal or audit script as Administrator; non-elevated runs safely report ERROR for this check."
+      ]
+    }
+  }
+}
