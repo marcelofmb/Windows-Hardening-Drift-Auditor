@@ -2,6 +2,9 @@
 
 A clean, modular **Windows 11 security baseline auditing and configuration drift detection tool** built for a **BTS Cybersecurity** project. It pairs a **strictly read-only PowerShell collector** with a lightweight **Python** orchestration, drift-comparison, scoring, and plain-English HTML reporting engine.
 
+![Offline HTML Drift Report Preview](docs/report-preview.png)
+*Sample offline HTML report generated from mocked Windows 11 scan data showing a `WIN-FW-01` regression.*
+
 ---
 
 ## Core Design & Security Principles
@@ -167,9 +170,64 @@ All persistent outputs (`data\baseline.json`, `data\scans\`, and `reports\`) are
 
 ---
 
-## Build Milestones
+## Sample Terminal Output
 
-- [x] **Milestone 1 — Scaffolding & Rules:** Folder layout, `.gitignore`, `requirements.txt`, `README.md`, and `config/rules.json` with 5 foundational Windows 11 checks.
-- [x] **Milestone 2 — PowerShell Collector:** Read-only `collector/audit.ps1` handling permission errors gracefully and outputting the standardized JSON contract.
-- [x] **Milestone 3 — Python Engine & Drift Logic:** `engine/runner.py`, `engine/drift.py`, `engine/scorer.py`, and `main.py` (`--set-baseline` and default scan).
-- [x] **Milestone 4 — Plain-English HTML Dashboard:** Standalone `reporting/template.html`, `reporting/generator.py` with Jinja2 autoescaping, and `main.py --open` integration.
+*Generated from mocked Windows 11 scan data showing a `WIN-FW-01` regression:*
+
+```text
+========================================================================
+  WINDOWS HARDENING & DRIFT AUDITOR
+========================================================================
+Profile      : Windows 11 Foundational Hardening
+Hostname     : WORKSTATION-LAB01
+OS Version   : Windows 11 Pro 24H2
+Scan Time    : 2026-12-20T14:32:10Z
+Saved Scan   : data/scans/scan_20261220_143210.json
+HTML Report  : reports/report_20261220_143210.html
+
+COMPLIANCE SCORE
+------------------------------------------------------------------------
+Score        : 80.0% (GOOD)
+Check Counts : 4 PASS | 1 FAIL | 0 ERROR (5 total)
+Weight Scope : 80/100 pts passed (100.0% of 100 total weight evaluated)
+
+DRIFT & BASELINE STATUS
+------------------------------------------------------------------------
+Baseline Time: 2026-12-18T09:00:00Z
+Drift Summary: 1 REGRESSION | 0 IMPROVEMENT | 4 UNCHANGED | 0 NEW | 0 CHANGED
+
+[!] REGRESSION  : WIN-FW-01 (Windows Defender Firewall (All Profiles Enabled)) [PASS -> FAIL]
+
+CHECK DETAILS
+------------------------------------------------------------------------
+[FAIL ] WIN-FW-01  | Severity: HIGH     | Drift: REGRESSION  | Windows Defender Firewall (All Profiles Enabled)
+         Current : Domain=True, Private=True, Public=False
+         Expected: Domain=True, Private=True, Public=True
+[PASS ] WIN-AV-01  | Severity: CRITICAL | Drift: UNCHANGED   | Microsoft Defender Real-Time Protection
+         Current : RealTimeProtectionEnabled=True
+[PASS ] WIN-SMB-01 | Severity: CRITICAL | Drift: UNCHANGED   | SMBv1 Legacy Protocol Disabled
+         Current : EnableSMB1Protocol=False
+[PASS ] WIN-UAC-01 | Severity: HIGH     | Drift: UNCHANGED   | User Account Control (UAC) Enabled
+         Current : EnableLUA=1
+[PASS ] WIN-BIT-01 | Severity: HIGH     | Drift: UNCHANGED   | BitLocker OS Drive Encryption (C:)
+         Current : ProtectionStatus=On
+========================================================================
+[OK] HTML report saved to: reports/report_20261220_143210.html
+```
+
+---
+
+## Running Unit Tests
+
+The drift-detection engine, scoring logic, and XSS-safe HTML reporting are tested cross-platform without requiring Windows PowerShell:
+
+```bash
+pip install -r requirements.txt pytest
+python -m pytest -v
+```
+
+---
+
+## License
+
+[MIT](LICENSE)
