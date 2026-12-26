@@ -2,6 +2,9 @@
 
 A modular, portable **Windows 11 security baseline auditing and configuration drift detection tool** built for a **BTS Cybersecurity** project. It pairs a **strictly read-only PowerShell collector (11 checks)** with a lightweight **Python** engine featuring per-host USB baselines, SHA-256/HMAC tamper detection, selectable hardening profiles, offline inline SVG trend charts, multi-machine fleet summaries, Excel-safe CSV & SIEM JSON exports, and a double-click Explorer USB menu.
 
+![Offline HTML Drift Report Preview](docs/report-preview.png)
+*Sample offline HTML report generated from mocked Windows 11 scan data showing a `WIN-FW-01` regression.*
+
 ---
 
 ## Core Security & Engineering Principles
@@ -43,8 +46,13 @@ Windows-Hardening-Drift-Auditor/
 ├── tools/                          # Optional admin helpers (never called by auditor)
 │   ├── sign_artifacts.ps1          # Lab/enterprise Authenticode signing helper
 │   └── register_scheduled_audit.ps1# Windows Task Scheduler registration helper
-├── tests/                          # Automated stdlib unittest suite (runs in CI)
-├── .github/workflows/build-exe.yml # Windows CI: unittest -> PyInstaller -> USB smoke test
+├── docs/
+│   └── report-preview.png          # Sample HTML dashboard screenshot
+├── tests/                          # Automated unittest & pytest suites (run in CI)
+├── .github/workflows/
+│   ├── build-exe.yml               # Windows CI: unittest -> PyInstaller -> USB smoke test
+│   └── tests.yml                   # Linux CI: pytest across all test modules
+├── LICENSE                         # MIT License
 ├── requirements.txt                # Jinja2 only
 └── README.md
 ```
@@ -122,16 +130,23 @@ python main.py --fail-on-regression
 4. **Run from USB (no Git, Python, or internet needed):**
    - Right-click `WinDriftAuditor.exe` -> **Run as administrator** to open the **interactive USB menu** (`[1]` Audit, `[2]` Capture Baseline, `[3]` Strict CIS Audit, `[4]` Multi-PC Fleet Report, `[5]` Exit).
    - Persistent `data/` and `reports/` folders are created directly next to `WinDriftAuditor.exe` on the USB stick.
-   - You can drop a custom `config\rules.json` (or `config\profiles\<name>.json`) next to `WinDriftAuditor.exe` on the USB drive to override bundled rules without rebuilding.
+   - Drop a custom `config\rules.json` (or `config\profiles\<name>.json`) next to `WinDriftAuditor.exe` on the USB drive to override bundled rules without rebuilding.
 
 ---
 
 ## Automated Tests & Optional Admin Tools
 
-Run the zero-framework `unittest` suite:
+Run the stdlib `unittest` suite (zero extra test dependencies):
 
 ```powershell
-python -m unittest discover -s tests -v
+python -m unittest tests.test_engine tests.test_reporting tests.test_cli -v
+```
+
+Or run all test modules (including `pytest`-based tests from PR #1) via `pytest`:
+
+```bash
+pip install -r requirements.txt pytest
+python -m pytest -v
 ```
 
 Optional administrator helpers (never executed by the auditor):
@@ -143,3 +158,9 @@ Optional administrator helpers (never executed by the auditor):
 # Schedule daily headless drift audits via Windows Task Scheduler
 .\tools\register_scheduled_audit.ps1 -Schedule Daily -Time 09:00
 ```
+
+---
+
+## License
+
+[MIT](LICENSE)
