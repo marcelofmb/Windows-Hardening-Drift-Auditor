@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from engine.integrity import verify_baseline_integrity
 from engine.paths import BASELINE_PATH
 
 DEFAULT_BASELINE_PATH = BASELINE_PATH
@@ -19,7 +20,7 @@ DRIFT_NO_BASELINE = "NO_BASELINE"
 
 
 class DriftError(RuntimeError):
-    """Raised when reading or validating data/baseline.json fails."""
+    """Raised when reading or validating baseline JSON fails."""
 
 
 def classify_drift(baseline_status: str | None, current_status: str) -> str:
@@ -39,7 +40,7 @@ def classify_drift(baseline_status: str | None, current_status: str) -> str:
 
 
 def load_baseline(baseline_path: Path = DEFAULT_BASELINE_PATH) -> dict[str, Any] | None:
-    """Load and validate data/baseline.json, returning None if no baseline is set yet."""
+    """Load and validate a baseline JSON file, returning None if no baseline is set yet."""
     baseline_path = Path(baseline_path)
     if not baseline_path.is_file():
         return None
@@ -55,13 +56,13 @@ def load_baseline(baseline_path: Path = DEFAULT_BASELINE_PATH) -> dict[str, Any]
         raise DriftError(
             f"Baseline file '{baseline_path}' contains malformed JSON "
             f"(line {exc.lineno}, col {exc.colno}: {exc.msg}). "
-            "Run 'python main.py --set-baseline' to regenerate a valid baseline."
+            "Run '--set-baseline' to regenerate a valid baseline."
         ) from exc
 
     if not isinstance(data, dict) or not isinstance(data.get("checks"), list):
         raise DriftError(
             f"Baseline file '{baseline_path}' has an invalid format (expected a JSON object "
-            "with a 'checks' array). Run 'python main.py --set-baseline' to regenerate it."
+            "with a 'checks' array). Run '--set-baseline' to regenerate it."
         )
 
     return data
@@ -70,9 +71,11 @@ def load_baseline(baseline_path: Path = DEFAULT_BASELINE_PATH) -> dict[str, Any]
 def detect_drift(
     current_scan: dict[str, Any],
     baseline_path: Path = DEFAULT_BASELINE_PATH,
+    hmac_key: str | None = None,
 ) -> dict[str, Any]:
-    """Compare current_scan checks against data/baseline.json by check_id."""
+    """Compare current_scan checks against baseline_path and verify baseline integrity."""
     baseline_path = Path(baseline_path)
+    integrity = verify_baseline_integrity(baseline_path, hmac_key=hmac_key)
     baseline = load_baseline(baseline_path)
 
     summary = {
@@ -104,6 +107,7 @@ def detect_drift(
             "baseline_path": str(baseline_path),
             "baseline_timestamp": None,
             "baseline_hostname": None,
+            "integrity": integrity,
             "summary": summary,
             "has_regressions": False,
             "has_improvements": False,
@@ -163,6 +167,7 @@ def detect_drift(
         "baseline_path": str(baseline_path),
         "baseline_timestamp": baseline.get("timestamp"),
         "baseline_hostname": baseline.get("hostname"),
+        "integrity": integrity,
         "summary": summary,
         "has_regressions": summary[DRIFT_REGRESSION] > 0,
         "has_improvements": summary[DRIFT_IMPROVEMENT] > 0,

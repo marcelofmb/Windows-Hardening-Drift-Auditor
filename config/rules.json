@@ -1,14 +1,14 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "profile": "Windows 11 Foundational Hardening",
-  "description": "Plain-English security metadata, risk context, scoring weights, and operator remediation steps for the Windows Hardening & Drift Auditor. All automated checks are strictly read-only; remediation steps are manual guidance for administrators.",
+  "description": "Plain-English security metadata, risk context, scoring weights, and operator remediation steps for the Windows Hardening & Drift Auditor (workstation profile, 11 checks). All automated checks are strictly read-only; remediation steps are manual guidance for administrators.",
   "rules": {
     "WIN-FW-01": {
       "check_id": "WIN-FW-01",
       "title": "Windows Defender Firewall (All Profiles Enabled)",
       "category": "Network Security",
       "severity": "HIGH",
-      "weight": 20,
+      "weight": 10,
       "requires_admin": false,
       "expected_value": "Domain=True, Private=True, Public=True",
       "description": "Verifies that all three Windows Defender Firewall profiles (Domain, Private, and Public) are enabled.",
@@ -25,7 +25,7 @@
       "title": "Microsoft Defender Real-Time Protection",
       "category": "Endpoint Protection",
       "severity": "CRITICAL",
-      "weight": 25,
+      "weight": 12,
       "requires_admin": false,
       "expected_value": "RealTimeProtectionEnabled=True",
       "description": "Verifies that Microsoft Defender Antivirus real-time scanning is actively monitoring files and processes.",
@@ -34,8 +34,24 @@
       "remediation_steps": [
         "Open Windows Security from the Start menu and go to 'Virus & threat protection'.",
         "Under 'Virus & threat protection settings', click 'Manage settings' and switch 'Real-time protection' to On.",
-        "Ensure 'Tamper Protection' is also switched On on the same screen to stop malware or unauthorized scripts from disabling Defender.",
         "Optional (Administrator PowerShell): Run 'Set-MpPreference -DisableRealtimeMonitoring $false' if real-time monitoring was disabled by local preference."
+      ]
+    },
+    "WIN-AV-02": {
+      "check_id": "WIN-AV-02",
+      "title": "Defender Tamper Protection & Signature Freshness",
+      "category": "Endpoint Protection",
+      "severity": "HIGH",
+      "weight": 8,
+      "requires_admin": false,
+      "expected_value": "IsTamperProtected=True, AntivirusSignatureAge<=7d",
+      "description": "Verifies that Microsoft Defender Tamper Protection is enabled and antivirus signatures are no older than 7 days.",
+      "risk_and_attack_prevented": "Stops malware and compromised admin scripts from silently disabling Defender protections (Defense Evasion, MITRE ATT&CK T1562.001) and prevents stale antivirus signatures from missing newly released ransomware or exploit payloads.",
+      "mitre_or_cis_reference": "CIS Microsoft Windows 11 Benchmark (Microsoft Defender Tamper Protection) / MITRE ATT&CK T1562.001",
+      "remediation_steps": [
+        "Open Windows Security -> 'Virus & threat protection' -> 'Manage settings' and turn 'Tamper Protection' On.",
+        "Go to 'Virus & threat protection updates' -> 'Check for updates' to download current security intelligence definitions.",
+        "Optional (Administrator PowerShell): Run 'Update-MpSignature' to refresh antivirus definitions immediately."
       ]
     },
     "WIN-SMB-01": {
@@ -43,8 +59,8 @@
       "title": "SMBv1 Legacy Protocol Disabled",
       "category": "Legacy Protocols",
       "severity": "CRITICAL",
-      "weight": 25,
-      "requires_admin": false,
+      "weight": 12,
+      "requires_admin": true,
       "expected_value": "SMBv1 Disabled (EnableSMB1Protocol=False)",
       "description": "Verifies that the deprecated SMBv1 file-sharing protocol is disabled on Windows 11.",
       "risk_and_attack_prevented": "Prevents exploitation of critical remote code execution flaws such as EternalBlue (MS17-010), which powered wormable ransomware outbreaks like WannaCry and NotPetya. Also mitigates SMB relay and man-in-the-middle interception because SMBv1 lacks modern encryption and secure signing.",
@@ -60,7 +76,7 @@
       "title": "User Account Control (UAC) Enabled",
       "category": "Access Control",
       "severity": "HIGH",
-      "weight": 15,
+      "weight": 9,
       "requires_admin": false,
       "expected_value": "EnableLUA=1, ConsentPromptBehaviorAdmin!=0",
       "description": "Verifies that User Account Control (UAC) is enabled (EnableLUA=1) and configured to prompt administrators rather than silently auto-elevating (ConsentPromptBehaviorAdmin!=0).",
@@ -77,7 +93,7 @@
       "title": "BitLocker OS Drive Encryption (C:)",
       "category": "Data Protection",
       "severity": "HIGH",
-      "weight": 15,
+      "weight": 9,
       "requires_admin": true,
       "expected_value": "C: ProtectionStatus=On, VolumeStatus=FullyEncrypted",
       "description": "Verifies that BitLocker full-disk encryption is actively protecting the Windows operating system volume (C:).",
@@ -87,6 +103,91 @@
         "Open Settings -> 'Privacy & security' -> 'Device encryption' (or Control Panel -> 'BitLocker Drive Encryption' on Windows 11 Pro/Enterprise).",
         "Turn on encryption for the operating system drive (C:) and back up the 48-digit BitLocker recovery key to Entra ID, your Microsoft account, or secure offline storage.",
         "Note: Querying BitLocker protection status from PowerShell requires running the terminal or audit script as Administrator; non-elevated runs safely report ERROR for this check."
+      ]
+    },
+    "WIN-RDP-01": {
+      "check_id": "WIN-RDP-01",
+      "title": "Remote Desktop (RDP) Disabled or Protected by NLA",
+      "category": "Remote Access",
+      "severity": "CRITICAL",
+      "weight": 10,
+      "requires_admin": false,
+      "expected_value": "RDP Disabled (fDenyTSConnections=1) OR NLA Required (UserAuthentication=1)",
+      "description": "Verifies that Remote Desktop is either disabled or enforces Network Level Authentication (NLA) before establishing a full session.",
+      "risk_and_attack_prevented": "Blocks unauthenticated RDP exposure and reduces brute-force, credential-stuffing, and pre-authentication remote code execution attacks (such as BlueKeep). Exposed RDP without NLA is one of the most common initial access vectors for ransomware operators (MITRE ATT&CK T1021.001).",
+      "mitre_or_cis_reference": "CIS Microsoft Windows 11 Benchmark 18.10.57 (Remote Desktop Services) / MITRE ATT&CK T1021.001",
+      "remediation_steps": [
+        "Open Settings -> 'System' -> 'Remote Desktop'.",
+        "If Remote Desktop is not needed, switch 'Remote Desktop' to Off.",
+        "If Remote Desktop is required, open 'Advanced settings' and ensure 'Require devices to use Network Level Authentication to connect' is checked."
+      ]
+    },
+    "WIN-CRED-01": {
+      "check_id": "WIN-CRED-01",
+      "title": "LSA Protection (RunAsPPL) Enabled",
+      "category": "Credential Security",
+      "severity": "HIGH",
+      "weight": 8,
+      "requires_admin": false,
+      "expected_value": "RunAsPPL in {1, 2} (LSA Protected Process Light enabled)",
+      "description": "Verifies that the Local Security Authority Subsystem Service (LSASS) is configured to run as a Protected Process Light (RunAsPPL / RunAsPPLBoot).",
+      "risk_and_attack_prevented": "Prevents credential-dumping tools such as Mimikatz or procdump from reading memory inside lsass.exe to steal NTLM hashes, Kerberos tickets, or plaintext secrets (OS Credential Dumping, MITRE ATT&CK T1003.001).",
+      "mitre_or_cis_reference": "CIS Microsoft Windows 11 Benchmark 18.4.1 (LSA Protection) / MITRE ATT&CK T1003.001",
+      "remediation_steps": [
+        "Open Windows Security -> 'Device security' -> 'Core isolation details'.",
+        "Toggle 'Local Security Authority protection' to On and restart Windows.",
+        "Alternatively (Enterprise Group Policy): Configure 'Computer Configuration -> Administrative Templates -> System -> Local Security Authority -> Configures LSASS to run as a protected process' to Enabled with UEFI Lock or without UEFI Lock."
+      ]
+    },
+    "WIN-ACC-01": {
+      "check_id": "WIN-ACC-01",
+      "title": "Built-in Guest Account Disabled & Local Admin Audit",
+      "category": "Account Hygiene",
+      "severity": "HIGH",
+      "weight": 8,
+      "requires_admin": false,
+      "expected_value": "GuestEnabled=False",
+      "description": "Verifies that the built-in Guest account (SID *-501) is disabled and reports the count of local Administrators group members (SID S-1-5-32-544) for human review.",
+      "risk_and_attack_prevented": "Eliminates anonymous or passwordless local login paths that attackers abuse for persistence, lateral movement, or unattributed access (Valid Accounts, MITRE ATT&CK T1078.001). Auditing the Administrators count also helps detect unauthorized rogue admin accounts.",
+      "mitre_or_cis_reference": "CIS Microsoft Windows 11 Benchmark 2.3.1.2 (Guest Account Status) / MITRE ATT&CK T1078.001",
+      "remediation_steps": [
+        "Open Computer Management ('compmgmt.msc') -> 'Local Users and Groups' -> 'Users'. (On Windows Home, use Settings -> 'Accounts' -> 'Other users' or Administrator PowerShell.)",
+        "Verify the built-in Guest account has 'Account is disabled' checked (or run 'Disable-LocalUser -SID <Guest-SID>' in Administrator PowerShell).",
+        "Review the 'Administrators' group membership and remove any accounts that do not strictly require local administrative rights."
+      ]
+    },
+    "WIN-PS-01": {
+      "check_id": "WIN-PS-01",
+      "title": "PowerShell Script Block Logging & Execution Policy",
+      "category": "Logging & Scripting",
+      "severity": "MEDIUM",
+      "weight": 7,
+      "requires_admin": false,
+      "expected_value": "EnableScriptBlockLogging=1, LocalMachinePolicy not Bypass/Unrestricted",
+      "description": "Verifies that PowerShell Script Block Logging is enabled via policy and that the LocalMachine execution policy is not set to Bypass or Unrestricted.",
+      "risk_and_attack_prevented": "Ensures defenders and incident responders can inspect de-obfuscated malicious PowerShell commands in Event Viewer (Event ID 4104) while discouraging casual execution of untrusted scripts (Command and Scripting Interpreter, MITRE ATT&CK T1059.001).",
+      "mitre_or_cis_reference": "CIS Microsoft Windows 11 Benchmark 18.10.89 (PowerShell Logging) / MITRE ATT&CK T1059.001",
+      "remediation_steps": [
+        "Open Local Group Policy Editor ('gpedit.msc') -> 'Computer Configuration -> Administrative Templates -> Windows Components -> Windows PowerShell'.",
+        "Enable 'Turn on PowerShell Script Block Logging' to record decoded script execution in the Microsoft-Windows-PowerShell/Operational event log.",
+        "Optional (Administrator PowerShell): Run 'Set-ExecutionPolicy -Scope LocalMachine -ExecutionPolicy RemoteSigned' if the policy is currently set to Unrestricted or Bypass."
+      ]
+    },
+    "WIN-BOOT-01": {
+      "check_id": "WIN-BOOT-01",
+      "title": "UEFI Secure Boot Enabled",
+      "category": "Firmware & Boot Integrity",
+      "severity": "HIGH",
+      "weight": 7,
+      "requires_admin": true,
+      "expected_value": "SecureBootEnabled=True",
+      "description": "Verifies that UEFI Secure Boot is actively enforced to validate bootloader and kernel signatures before Windows starts.",
+      "risk_and_attack_prevented": "Prevents bootkits, rootkits, and unauthorized operating systems from loading during startup before Defender or BitLocker protections initialize (Boot or Logon Initialization Scripts / Pre-OS Boot, MITRE ATT&CK T1542.003).",
+      "mitre_or_cis_reference": "CIS Microsoft Windows 11 Benchmark (UEFI Secure Boot) / MITRE ATT&CK T1542.003",
+      "remediation_steps": [
+        "Restart the PC into UEFI/BIOS firmware settings (Settings -> 'System' -> 'Recovery' -> 'Advanced startup' -> 'Restart now' -> 'UEFI Firmware Settings').",
+        "Ensure Boot Mode is set to 'UEFI' (not Legacy/CSM) and switch 'Secure Boot' to 'Enabled'.",
+        "Save changes and exit firmware setup. Note: Confirm-SecureBootUEFI requires Administrator privileges on Windows and UEFI firmware support."
       ]
     }
   }

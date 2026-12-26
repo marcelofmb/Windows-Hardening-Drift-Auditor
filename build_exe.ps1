@@ -3,9 +3,9 @@
     Builds a standalone, offline Windows executable (dist\WinDriftAuditor.exe) using PyInstaller.
 
 .DESCRIPTION
-    Packages main.py, engine/, reporting/, collector/audit.ps1, config/rules.json,
-    and reporting/template.html into a single portable .exe suitable for USB usage
-    on Windows 11 machines without Git, Python, or internet connectivity.
+    Packages main.py, engine/, reporting/, collector/audit.ps1, config/ (including all
+    selectable profiles), and HTML templates into a single portable .exe suitable for
+    USB usage on Windows 11 machines without Git, Python, or internet connectivity.
 #>
 
 $ErrorActionPreference = 'Stop'
@@ -29,8 +29,9 @@ try {
         --console `
         --name WinDriftAuditor `
         --add-data 'collector\audit.ps1;collector' `
-        --add-data 'config\rules.json;config' `
+        --add-data 'config;config' `
         --add-data 'reporting\template.html;reporting' `
+        --add-data 'reporting\fleet_template.html;reporting' `
         --hidden-import jinja2 `
         --hidden-import markupsafe `
         main.py

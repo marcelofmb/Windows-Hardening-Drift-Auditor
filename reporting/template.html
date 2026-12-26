@@ -527,6 +527,50 @@
       margin-bottom: 18px;
     }
 
+    /* Trend Chart Panel (Inline SVG, Zero JS) */
+    .trend-panel {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 20px;
+      margin-bottom: 24px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+
+    .trend-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .trend-title {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .trend-delta {
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+
+    .trend-delta-up { background: var(--emerald-bg); color: var(--emerald-text); }
+    .trend-delta-down { background: var(--crimson-bg); color: var(--crimson-text); }
+    .trend-delta-flat { background: var(--slate-bg); color: var(--slate-text); }
+
+    .trend-svg {
+      width: 100%;
+      max-width: 680px;
+      height: auto;
+      display: block;
+    }
+
     /* Footer */
     .report-footer {
       margin-top: 32px;
@@ -548,6 +592,7 @@
       .report-header,
       .banner,
       .kpi-card,
+      .trend-panel,
       .finding-card,
       details.pass-card {
         box-shadow: none;
@@ -590,7 +635,7 @@
           <span class="meta-label">Baseline Comparison</span>
           <span class="meta-value">
             {% if baseline_updated %}
-              New baseline saved (data/baseline.json)
+              New baseline saved
             {% elif report.drift.baseline_exists %}
               Compared to {{ report.drift.baseline_timestamp }}
             {% else %}
@@ -598,10 +643,40 @@
             {% endif %}
           </span>
         </div>
+        <div class="meta-item">
+          <span class="meta-label">Baseline Integrity</span>
+          <span class="meta-value mono">
+            {{ report.drift.integrity.status if report.drift.integrity else 'NO_BASELINE' }}
+          </span>
+        </div>
       </div>
     </header>
 
     <!-- Conditional Alert Banners -->
+    {% if report.drift.integrity and report.drift.integrity.tampered %}
+      <section class="banner banner-danger" role="alert">
+        <h2 class="banner-title">
+          Baseline Integrity Alert: Possible Tampering Detected!
+        </h2>
+        <p>{{ report.drift.integrity.message }}</p>
+        {% if report.drift.integrity.expected_sha256 or report.drift.integrity.actual_sha256 %}
+          <ul>
+            {% if report.drift.integrity.expected_sha256 %}
+              <li>Expected SHA-256: <code>{{ report.drift.integrity.expected_sha256[:16] }}...</code></li>
+            {% endif %}
+            {% if report.drift.integrity.actual_sha256 %}
+              <li>Observed SHA-256: <code>{{ report.drift.integrity.actual_sha256[:16] }}...</code></li>
+            {% endif %}
+          </ul>
+        {% endif %}
+      </section>
+    {% elif report.drift.integrity and report.drift.integrity.status == 'UNVERIFIED_NO_MANIFEST' %}
+      <section class="banner banner-warning" role="status">
+        <h2 class="banner-title">Baseline Integrity Manifest Missing</h2>
+        <p>{{ report.drift.integrity.message }}</p>
+      </section>
+    {% endif %}
+
     {% if report.alerts.regressions %}
       <section class="banner banner-danger" role="alert">
         <h2 class="banner-title">
@@ -658,8 +733,8 @@
       <section class="banner banner-warning" role="status">
         <h2 class="banner-title">No Baseline Configured Yet</h2>
         <p>
-          No baseline file was found at <code>data/baseline.json</code>, so configuration drift cannot be tracked yet.
-          Run <code>python main.py --set-baseline</code> (ideally as Administrator) to establish your known-good baseline.
+          No baseline file was found for <strong>{{ report.host.hostname }}</strong>, so configuration drift cannot be tracked yet.
+          Run <code>python main.py --set-baseline</code> (ideally as Administrator) to establish a known-good baseline with a SHA-256 integrity manifest.
         </p>
       </section>
     {% endif %}
@@ -704,6 +779,48 @@
         </div>
       </div>
     </section>
+
+    <!-- Compliance Score History Trend (Offline Inline SVG) -->
+    {% if trend_chart and trend_chart.has_points %}
+      <section class="trend-panel" aria-label="Compliance Score History">
+        <div class="trend-header">
+          <h2 class="trend-title">
+            Compliance Score History ({{ trend_chart.points | length }} recent scan{{ 's' if trend_chart.points | length != 1 else '' }})
+          </h2>
+          {% if trend_chart.has_trend %}
+            <span class="trend-delta {% if trend_chart.delta > 0 %}trend-delta-up{% elif trend_chart.delta < 0 %}trend-delta-down{% else %}trend-delta-flat{% endif %}">
+              Trend: {{ trend_chart.delta_label }}
+            </span>
+          {% else %}
+            <span class="trend-delta trend-delta-flat">First recorded scan</span>
+          {% endif %}
+        </div>
+        <svg class="trend-svg" viewBox="0 0 {{ trend_chart.width }} {{ trend_chart.height }}" role="img" aria-label="Compliance score trend chart">
+          <!-- Grid lines -->
+          <line x1="{{ trend_chart.pad_left }}" y1="20" x2="{{ trend_chart.width - trend_chart.pad_right }}" y2="20" stroke="#e2e8f0" stroke-width="1"/>
+          <line x1="{{ trend_chart.pad_left }}" y1="82" x2="{{ trend_chart.width - trend_chart.pad_right }}" y2="82" stroke="#e2e8f0" stroke-dasharray="4 4" stroke-width="1"/>
+          <line x1="{{ trend_chart.pad_left }}" y1="{{ trend_chart.base_y }}" x2="{{ trend_chart.width - trend_chart.pad_right }}" y2="{{ trend_chart.base_y }}" stroke="#cbd5e1" stroke-width="1"/>
+          <text x="8" y="24" font-size="11" fill="#64748b">100%</text>
+          <text x="14" y="86" font-size="11" fill="#64748b">50%</text>
+          <text x="20" y="{{ trend_chart.base_y + 4 }}" font-size="11" fill="#64748b">0%</text>
+          {% if trend_chart.area_path %}
+            <path d="{{ trend_chart.area_path }}" fill="#dbeafe" fill-opacity="0.55"/>
+          {% endif %}
+          {% if trend_chart.has_trend %}
+            <polyline fill="none" stroke="#2563eb" stroke-width="2.5" points="{{ trend_chart.polyline }}"/>
+          {% endif %}
+          {% for pt in trend_chart.points %}
+            <circle cx="{{ pt.x }}" cy="{{ pt.y }}" r="4.5" fill="#1d4ed8" stroke="#ffffff" stroke-width="1.5">
+              <title>{{ pt.timestamp }}: {{ "%.1f"|format(pt.score) }}%</title>
+            </circle>
+            {% if loop.first or loop.last or trend_chart.points | length <= 5 %}
+              <text x="{{ pt.x }}" y="{{ pt.y - 10 }}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0f172a">{{ "%.0f"|format(pt.score) }}%</text>
+              <text x="{{ pt.x }}" y="{{ trend_chart.base_y + 18 }}" text-anchor="middle" font-size="9.5" fill="#64748b">{{ pt.label }}</text>
+            {% endif %}
+          {% endfor %}
+        </svg>
+      </section>
+    {% endif %}
 
     <!-- Plain-English Findings -->
     <section aria-label="Plain-English Security Findings">

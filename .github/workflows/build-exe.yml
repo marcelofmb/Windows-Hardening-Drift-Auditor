@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build-windows-exe:
-    name: Build WinDriftAuditor.exe (Windows x64)
+    name: Test & Build WinDriftAuditor.exe (Windows x64)
     runs-on: windows-latest
 
     steps:
@@ -31,6 +31,10 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt pyinstaller
 
+      - name: Run unit test suite
+        shell: pwsh
+        run: python -m unittest discover -s tests -v
+
       - name: Build WinDriftAuditor.exe (--onefile)
         shell: pwsh
         run: |
@@ -41,8 +45,9 @@ jobs:
             --console `
             --name WinDriftAuditor `
             --add-data "collector\audit.ps1;collector" `
-            --add-data "config\rules.json;config" `
+            --add-data "config;config" `
             --add-data "reporting\template.html;reporting" `
+            --add-data "reporting\fleet_template.html;reporting" `
             --hidden-import jinja2 `
             --hidden-import markupsafe `
             main.py
@@ -75,23 +80,43 @@ jobs:
             .\WinDriftAuditor.exe --help
             if ($LASTEXITCODE -ne 0) { throw "Help check exited with code $LASTEXITCODE" }
 
-            .\WinDriftAuditor.exe --set-baseline --no-open
+            .\WinDriftAuditor.exe --set-baseline --export-csv --export-json --no-open
             if ($LASTEXITCODE -ne 0) { throw "Baseline scan exited with code $LASTEXITCODE" }
 
-            if (-not (Test-Path "data\baseline.json")) {
-              throw "Expected data\baseline.json beside WinDriftAuditor.exe"
+            if (-not (Get-ChildItem "data\baselines\*.json" | Where-Object { $_.Name -notlike "*.integrity.json" })) {
+              throw "Expected per-host baseline JSON under data\baselines"
             }
-            $scans = Get-ChildItem "data\scans\scan_*.json" -ErrorAction SilentlyContinue
-            if (-not $scans -or $scans.Count -lt 1) {
-              throw "Expected at least one scan file under data\scans"
+            if (-not (Get-ChildItem "data\baselines\*.integrity.json" -ErrorAction SilentlyContinue)) {
+              throw "Expected baseline integrity manifest under data\baselines"
             }
-            $reports = Get-ChildItem "reports\report_*.html" -ErrorAction SilentlyContinue
-            if (-not $reports -or $reports.Count -lt 1) {
-              throw "Expected at least one HTML report under reports"
+            if (-not (Get-ChildItem "data\scans\*\scan_*.json" -ErrorAction SilentlyContinue)) {
+              throw "Expected per-host scan archive under data\scans\<HOST>"
+            }
+            if (-not (Get-ChildItem "reports\report_*.html" -ErrorAction SilentlyContinue)) {
+              throw "Expected HTML report under reports"
+            }
+            if (-not (Get-ChildItem "reports\report_*.csv" -ErrorAction SilentlyContinue)) {
+              throw "Expected CSV export under reports"
+            }
+            if (-not (Get-ChildItem "reports\report_*.json" -ErrorAction SilentlyContinue)) {
+              throw "Expected JSON export under reports"
             }
 
             .\WinDriftAuditor.exe --no-open
             if ($LASTEXITCODE -ne 0) { throw "Comparison scan exited with code $LASTEXITCODE" }
+
+            .\WinDriftAuditor.exe --profile strict_cis --no-open
+            if ($LASTEXITCODE -ne 0) { throw "Strict CIS scan exited with code $LASTEXITCODE" }
+
+            .\WinDriftAuditor.exe --profile minimal --no-open
+            if ($LASTEXITCODE -ne 0) { throw "Minimal profile scan exited with code $LASTEXITCODE" }
+
+            .\WinDriftAuditor.exe --fleet --no-open
+            if ($LASTEXITCODE -ne 0) { throw "Fleet report exited with code $LASTEXITCODE" }
+
+            if (-not (Get-ChildItem "reports\fleet_report_*.html" -ErrorAction SilentlyContinue)) {
+              throw "Expected fleet HTML report under reports"
+            }
           }
           finally {
             Pop-Location

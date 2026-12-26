@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fleet Hardening &amp; Drift Summary</title>
+  <style>
+    :root {
+      --bg-page: #f8fafc;
+      --bg-card: #ffffff;
+      --bg-header: #0f172a;
+      --border: #e2e8f0;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --emerald-bg: #d1fae5;
+      --emerald-text: #065f46;
+      --crimson-bg: #fee2e2;
+      --crimson-text: #991b1b;
+      --amber-bg: #fef3c7;
+      --amber-text: #92400e;
+      --slate-bg: #f1f5f9;
+      --slate-text: #334155;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 16px 48px;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .container { max-width: 1200px; margin: 0 auto; }
+    .header {
+      background-color: var(--bg-header);
+      color: #f8fafc;
+      border-radius: 12px;
+      padding: 24px 28px;
+      margin-bottom: 20px;
+    }
+    .header h1 { margin: 0 0 6px; font-size: 1.5rem; }
+    .header p { margin: 0; color: #cbd5e1; }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+    .kpi-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+    }
+    .kpi-label {
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .kpi-value { font-size: 1.8rem; font-weight: 800; }
+    .kpi-danger .kpi-value { color: var(--crimson-text); }
+    .kpi-warn .kpi-value { color: var(--amber-text); }
+    .panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+      margin-bottom: 22px;
+      overflow-x: auto;
+    }
+    .panel h2 { margin: 0 0 14px; font-size: 1.1rem; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 680px;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    th {
+      background: #f1f5f9;
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--slate-text);
+    }
+    .badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 5px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .badge-pass, .badge-verified { background: var(--emerald-bg); color: var(--emerald-text); }
+    .badge-fail, .badge-tampered { background: var(--crimson-bg); color: var(--crimson-text); }
+    .badge-error, .badge-unverified_no_manifest { background: var(--amber-bg); color: var(--amber-text); }
+    .badge-no_baseline, .badge-missing { background: var(--slate-bg); color: var(--slate-text); }
+    .mono { font-family: "Cascadia Code", "Consolas", "Courier New", monospace; }
+    .empty {
+      padding: 24px;
+      background: var(--amber-bg);
+      color: var(--amber-text);
+      border-radius: 8px;
+      font-weight: 600;
+    }
+    footer {
+      margin-top: 24px;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .panel, .kpi-card, .header { break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <h1>Multi-Machine Fleet Hardening &amp; Drift Summary</h1>
+      <p>Profile: {{ fleet.profile }} &middot; Generated: <span class="mono">{{ fleet.generated_at }}</span></p>
+    </header>
+
+    <section class="kpi-grid" aria-label="Fleet KPIs">
+      <div class="kpi-card">
+        <div class="kpi-label">Hosts Audited</div>
+        <div class="kpi-value">{{ fleet.summary.host_count }}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Average Score</div>
+        <div class="kpi-value">{{ "%.1f"|format(fleet.summary.average_score) }}%</div>
+      </div>
+      <div class="kpi-card {% if fleet.summary.total_regressions > 0 %}kpi-danger{% endif %}">
+        <div class="kpi-label">Total Regressions</div>
+        <div class="kpi-value">{{ fleet.summary.total_regressions }}</div>
+      </div>
+      <div class="kpi-card {% if fleet.summary.total_failures > 0 %}kpi-danger{% endif %}">
+        <div class="kpi-label">Failed Controls</div>
+        <div class="kpi-value">{{ fleet.summary.total_failures }}</div>
+      </div>
+      <div class="kpi-card {% if fleet.summary.tampered_baselines > 0 %}kpi-danger{% elif fleet.summary.total_errors > 0 %}kpi-warn{% endif %}">
+        <div class="kpi-label">Tampered Baselines</div>
+        <div class="kpi-value">{{ fleet.summary.tampered_baselines }}</div>
+      </div>
+    </section>
+
+    {% if not fleet.hosts %}
+      <div class="empty">
+        No archived host scans were found under <span class="mono">data/scans/</span>. Run a scan on one or more Windows hosts first.
+      </div>
+    {% else %}
+      <section class="panel">
+        <h2>Audited Hosts (Highest Risk First)</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Hostname</th>
+              <th>OS Version</th>
+              <th>Last Scan (UTC)</th>
+              <th>Score</th>
+              <th>Pass / Fail / Err</th>
+              <th>Regressions</th>
+              <th>Baseline Integrity</th>
+              <th>Scans</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for host in fleet.hosts %}
+              <tr>
+                <td><strong>{{ host.hostname }}</strong></td>
+                <td>{{ host.os_version }}</td>
+                <td class="mono">{{ host.scan_timestamp }}</td>
+                <td><strong>{{ "%.1f"|format(host.score) }}%</strong> ({{ host.rating }})</td>
+                <td class="mono">{{ host.pass_count }} / {{ host.fail_count }} / {{ host.error_count }}</td>
+                <td>
+                  {% if host.regression_count > 0 %}
+                    <span class="badge badge-fail">{{ host.regression_count }}</span>
+                  {% else %}
+                    <span class="badge badge-pass">0</span>
+                  {% endif %}
+                </td>
+                <td>
+                  <span class="badge badge-{{ host.integrity_status | lower }}">{{ host.integrity_status }}</span>
+                </td>
+                <td class="mono">{{ host.scan_count }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+
+      <section class="panel">
+        <h2>Cross-Host Control Compliance Matrix</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Check ID</th>
+              <th>Control</th>
+              <th>Severity</th>
+              <th>Pass / Fail / Err</th>
+              {% for host in fleet.hosts %}
+                <th>{{ host.hostname }}</th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in fleet.control_matrix %}
+              <tr>
+                <td class="mono"><strong>{{ row.check_id }}</strong></td>
+                <td>{{ row.title }}</td>
+                <td>{{ row.severity }}</td>
+                <td class="mono">{{ row.pass_count }} / {{ row.fail_count }} / {{ row.error_count }}</td>
+                {% for host in fleet.hosts %}
+                  {% set cell_status = row.host_statuses.get(host.hostname, 'MISSING') %}
+                  <td><span class="badge badge-{{ cell_status | lower }}">{{ cell_status }}</span></td>
+                {% endfor %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+    {% endif %}
+
+    <footer>
+      <span>Windows Hardening &amp; Drift Auditor &middot; Fleet Posture Report</span>
+      <span>Offline &amp; Self-Contained HTML &middot; Zero External Dependencies</span>
+    </footer>
+  </div>
+</body>
+</html>

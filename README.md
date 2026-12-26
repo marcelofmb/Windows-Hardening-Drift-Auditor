@@ -1,18 +1,16 @@
 # Windows Hardening & Drift Auditor
 
-A clean, modular **Windows 11 security baseline auditing and configuration drift detection tool** built for a **BTS Cybersecurity** project. It pairs a **strictly read-only PowerShell collector** with a lightweight **Python** orchestration, drift-comparison, scoring, and plain-English HTML reporting engine.
+A modular, portable **Windows 11 security baseline auditing and configuration drift detection tool** built for a **BTS Cybersecurity** project. It pairs a **strictly read-only PowerShell collector (11 checks)** with a lightweight **Python** engine featuring per-host USB baselines, SHA-256/HMAC tamper detection, selectable hardening profiles, offline inline SVG trend charts, multi-machine fleet summaries, Excel-safe CSV & SIEM JSON exports, and a double-click Explorer USB menu.
 
 ---
 
-## Core Design & Security Principles
+## Core Security & Engineering Principles
 
-- **Strictly Read-Only Collection:** Every script in `collector/` only inspects system posture (`Get-*` cmdlets and read-only registry queries). The auditor **never** modifies registry keys, firewall profiles, Windows features, or system settings—remediation steps are documented for the human administrator only.
-- **Configuration Drift Detection:** Captures a known-good security snapshot (`data/baseline.json`) and compares subsequent scans against it to surface `REGRESSION`, `IMPROVEMENT`, `UNCHANGED`, `NEW`, and `CHANGED` states.
-- **Minimal Dependencies:** Built with the Python 3 standard library plus `Jinja2` for standalone HTML dashboard templating.
-- **Auditable Data Contract:** Separates platform-specific data collection (`collector/audit.ps1`) from platform-agnostic scoring, drift analysis, and reporting (`engine/` and `reporting/`).
-- **Reporting Security Design:**
-  - **XSS Prevention:** [`reporting/generator.py`](reporting/generator.py) configures Jinja2 with `autoescape=select_autoescape(["html", "xml"])` and avoids `|safe`, neutralizing HTML/JavaScript injection in hostnames, registry values, or error strings.
-  - **Offline & Self-Contained HTML:** [`reporting/template.html`](reporting/template.html) embeds all CSS inline with zero external CDNs, remote fonts, or external scripts—preventing supply-chain exposure or outbound network leakage and ensuring reports open cleanly in air-gapped labs.
+- **Strictly Read-Only Collection:** Every check in `collector/audit.ps1` only inspects system posture (`Get-*`, `Confirm-SecureBootUEFI`, and read-only registry reads). The auditor **never** modifies registry keys, firewall profiles, Defender preferences, local accounts, or system settings. Optional admin utilities (`sign_artifacts.ps1`, `register_scheduled_audit.ps1`) are isolated under `tools/`.
+- **Multi-Host USB Drift Detection:** Saves scans under `data/scans/<HOSTNAME>/` and baselines under `data/baselines/<HOSTNAME>.json` so a single USB drive can audit multiple PCs cleanly without baseline collisions.
+- **Baseline Tamper Detection:** Every `--set-baseline` records a companion SHA-256 integrity manifest (`.integrity.json`), with optional keyed **HMAC-SHA256** verification when `WIN_DRIFT_HMAC_KEY` is set. Any external edit triggers a red tamper alert banner and exit code `2` with `--fail-on-regression`.
+- **Minimal Dependencies:** Built with the Python 3 standard library plus `Jinja2` only.
+- **Offline & XSS-Safe Reporting:** Both HTML templates embed all CSS and inline SVG charts directly (zero CDNs, zero remote fonts, zero JavaScript) and use Jinja2 `autoescape=select_autoescape(["html", "xml"])` without `|safe`. CSV exports neutralize formula injection (`CWE-1236`).
 
 ---
 
@@ -20,73 +18,60 @@ A clean, modular **Windows 11 security baseline auditing and configuration drift
 
 ```text
 Windows-Hardening-Drift-Auditor/
-├── main.py                     # CLI entry point (--set-baseline, --open, default scan)
+├── main.py                         # CLI entry point & Explorer double-click USB menu
+├── build_exe.ps1                   # Local PyInstaller --onefile Windows build script
 ├── config/
-│   └── rules.json              # Plain-English metadata, severity, weights, and fix steps
+│   ├── rules.json                  # Default workstation profile (11 checks, weight = 100)
+│   └── profiles/
+│       ├── strict_cis.json         # Stricter CIS-aligned severities/weights (11 checks)
+│       └── minimal.json            # Fast triage baseline (original 5 checks)
 ├── collector/
-│   └── audit.ps1               # Read-only PowerShell script outputting standardized JSON
+│   └── audit.ps1                   # Strictly read-only PowerShell collector (11 checks)
 ├── engine/
-│   ├── __init__.py
-│   ├── runner.py               # Invokes audit.ps1 via subprocess and saves timestamped JSON
-│   ├── drift.py                # Compares latest scan vs. data/baseline.json
-│   └── scorer.py               # Calculates 0–100% compliance score and unified report dict
+│   ├── paths.py                    # Frozen/source roots, per-host paths, profile resolution
+│   ├── integrity.py                # SHA-256 & optional HMAC-SHA256 baseline verification
+│   ├── runner.py                   # Subprocess runner, BOM handling, scan & baseline storage
+│   ├── drift.py                    # Status transition classification + integrity check
+│   ├── scorer.py                   # Weighted 0-100% score & unified report builder
+│   ├── history.py                  # Chronological scan trend loader
+│   └── fleet.py                    # Multi-machine posture & control-matrix aggregator
 ├── reporting/
-│   ├── __init__.py
-│   ├── generator.py            # Renders HTML report via Jinja2 with autoescaping
-│   └── template.html           # Offline, print-friendly, standalone dashboard template
-├── data/
-│   ├── baseline.json           # Saved baseline snapshot (generated at runtime)
-│   └── scans/                  # Timestamped JSON scan outputs (generated at runtime)
-├── reports/                    # Generated HTML audit reports (generated at runtime)
-├── requirements.txt            # Minimal Python dependencies (Jinja2 only)
-└── README.md                   # Project documentation
+│   ├── generator.py                # Jinja2 HTML & fleet rendering + inline SVG chart math
+│   ├── exporter.py                 # Excel-safe CSV (CWE-1236) & SIEM-ready JSON exports
+│   ├── template.html               # Single-host offline dashboard (with SVG trend chart)
+│   └── fleet_template.html         # Multi-machine fleet comparison dashboard
+├── tools/                          # Optional admin helpers (never called by auditor)
+│   ├── sign_artifacts.ps1          # Lab/enterprise Authenticode signing helper
+│   └── register_scheduled_audit.ps1# Windows Task Scheduler registration helper
+├── tests/                          # Automated stdlib unittest suite (runs in CI)
+├── .github/workflows/build-exe.yml # Windows CI: unittest -> PyInstaller -> USB smoke test
+├── requirements.txt                # Jinja2 only
+└── README.md
 ```
 
 ---
 
-## Standardized Collector JSON Contract
+## The 11 Windows 11 Hardening Checks (`config/rules.json`)
 
-`collector/audit.ps1` writes UTF-8 JSON to stdout conforming to this schema:
+| Check ID | Control | Severity | Weight | Admin? | Attack / Risk Prevented |
+| :--- | :--- | :--- | :---: | :---: | :--- |
+| `WIN-FW-01` | Windows Defender Firewall (All Profiles) | `HIGH` | 10 | No | Inbound port scanning, lateral movement, exposed local services. |
+| `WIN-AV-01` | Microsoft Defender Real-Time Protection | `CRITICAL` | 12 | No | Silent malware/ransomware execution (MITRE `T1562.001`). |
+| `WIN-AV-02` | Tamper Protection & Signature Freshness (`<=7d`) | `HIGH` | 8 | No | Disabling Defender protections & stale AV signatures (`T1562.001`). |
+| `WIN-SMB-01` | SMBv1 Legacy Protocol Disabled | `CRITICAL` | 12 | Yes | Wormable RCE (EternalBlue / MS17-010 / WannaCry) & SMB relay. |
+| `WIN-UAC-01` | User Account Control (UAC) Enabled | `HIGH` | 9 | No | Silent privilege escalation (`MITRE T1548.002`). |
+| `WIN-BIT-01` | BitLocker OS Drive Encryption (`C:`) | `HIGH` | 9 | Yes | Physical theft & offline SAM/SYSTEM credential extraction. |
+| `WIN-RDP-01` | Remote Desktop Disabled or NLA Required | `CRITICAL` | 10 | No | Exposed RDP brute-force & pre-auth exploits (e.g., BlueKeep, `T1021.001`). |
+| `WIN-CRED-01` | LSA Protection (`RunAsPPL`) Enabled | `HIGH` | 8 | No | Mimikatz-style LSASS credential dumping (`MITRE T1003.001`). |
+| `WIN-ACC-01` | Built-in Guest Disabled & Local Admins Count | `HIGH` | 8 | No | Anonymous/guest persistence & rogue local admin accounts (`T1078.001`). |
+| `WIN-PS-01` | PowerShell Script Block Logging & Exec Policy | `MEDIUM` | 7 | No | Blind spots for obfuscated PowerShell attacks (`Event ID 4104`, `T1059.001`). |
+| `WIN-BOOT-01` | UEFI Secure Boot Enabled | `HIGH` | 7 | Yes | Bootkits, rootkits, and pre-OS tampering (`MITRE T1542.003`). |
 
-```json
-{
-  "timestamp": "ISO-8601 UTC string",
-  "hostname": "COMPUTERNAME",
-  "os_version": "Windows 11 ...",
-  "checks": [
-    {
-      "check_id": "WIN-FW-01",
-      "status": "PASS | FAIL | ERROR",
-      "current_value": "Observed state",
-      "expected_value": "Target secure state"
-    }
-  ]
-}
-```
+*(Total weight = **100**. Unverified `ERROR` checks are excluded from the denominator and flagged separately via `coverage_percent` and amber warning banners.)*
 
 ---
 
-## Foundational Windows 11 Hardening Checks
-
-Defined in [`config/rules.json`](config/rules.json) (total scoring weight = **100**):
-
-| Check ID | Control | Severity | Weight | Attack / Risk Prevented |
-| :--- | :--- | :--- | :---: | :--- |
-| `WIN-FW-01` | Windows Defender Firewall (All Profiles) | `HIGH` | 20 | Unauthorized inbound connections, port scanning, lateral movement, and direct exposure of local services (SMB, RDP, WinRM). |
-| `WIN-AV-01` | Microsoft Defender Real-Time Protection | `CRITICAL` | 25 | Silent malware/ransomware execution and attacker Defense Evasion (MITRE ATT&CK T1562.001). |
-| `WIN-SMB-01` | SMBv1 Legacy Protocol Disabled | `CRITICAL` | 25 | Wormable RCE exploits such as EternalBlue (MS17-010 / WannaCry / NotPetya) and unencrypted legacy SMB relay attacks. |
-| `WIN-UAC-01` | User Account Control (UAC) Enabled | `HIGH` | 15 | Silent privilege escalation when malicious apps run under an administrator's standard token (MITRE ATT&CK T1548.002). |
-| `WIN-BIT-01` | BitLocker OS Drive Encryption (`C:`) | `HIGH` | 15 | Offline data theft, SAM/SYSTEM credential dumping, and offline tampering following laptop loss or physical drive extraction. |
-
----
-
-## Prerequisites & Installation
-
-- **Target OS:** Windows 11 (for PowerShell collection; Python engine and HTML reporting also run cross-platform on saved/mocked scans)
-- **PowerShell:** Windows PowerShell 5.1 or PowerShell 7+ (run as **Administrator** to query BitLocker `WIN-BIT-01` and SMB `WIN-SMB-01`; non-admin runs safely return `ERROR` and exclude unverified checks from the score denominator with an explicit warning)
-- **Python:** Python 3.10+
-
-Install the minimal dependency (`Jinja2`) inside a virtual environment:
+## Installation & CLI Usage
 
 ```powershell
 python -m venv .venv
@@ -94,82 +79,67 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
----
+Common commands:
 
-## Usage (Windows PowerShell)
+```powershell
+# Capture a per-host baseline + SHA-256 integrity manifest (run as Admin for all 11 checks)
+python main.py --set-baseline --open
 
-1. **Capture a known-good baseline** (recommended from an Administrator PowerShell prompt):
-   ```powershell
-   python main.py --set-baseline
-   ```
-   Saves a timestamped scan under `data\scans\`, updates `data\baseline.json`, and generates an HTML report under `reports\`.
+# Run a drift scan using the default workstation profile
+python main.py --open
 
-2. **Run a drift & compliance scan:**
-   ```powershell
-   python main.py
-   ```
-   Compares the live system posture against `data\baseline.json`, prints a terminal summary, and writes `reports\report_YYYYMMDD_HHMMSS.html`.
+# Use a different built-in profile (workstation, strict_cis, minimal) or custom .json path
+python main.py --profile strict_cis --open
+python main.py --profile minimal --open
 
-3. **Run a scan and open the HTML dashboard automatically:**
-   ```powershell
-   python main.py --open
-   ```
+# Export Excel-safe CSV and SIEM-ready JSON alongside HTML
+python main.py --export-csv --export-json --no-open
 
-4. **Safely simulate a `REGRESSION` drift alert (without weakening Windows settings):**
-   ```powershell
-   Copy-Item data\baseline.json data\baseline.json.bak
-   $bl = Get-Content data\baseline.json -Raw | ConvertFrom-Json
-   ($bl.checks | Where-Object { $_.check_id -eq 'WIN-FW-01' }).status = 'PASS'
-   # If WIN-FW-01 already passes, change a failing/ERROR check (e.g. WIN-BIT-01 in a standard shell) to 'PASS':
-   ($bl.checks | Where-Object { $_.check_id -eq 'WIN-BIT-01' }).status = 'PASS'
-   $bl | ConvertTo-Json -Depth 4 | Set-Content data\baseline.json -Encoding UTF8
-   python main.py --open
-   Move-Item data\baseline.json.bak data\baseline.json -Force
-   ```
+# Automation / Task Scheduler mode (exit code 2 on regression, tamper, or FAIL)
+python main.py --no-open --fail-on-regression
+python main.py --no-open --fail-on-fail
+
+# Aggregate all hosts archived on a USB stick into one Fleet HTML dashboard (offline)
+python main.py --fleet --open
+
+# Optional keyed HMAC-SHA256 baseline signing (in addition to SHA-256)
+$env:WIN_DRIFT_HMAC_KEY = "your-lab-secret-key"
+python main.py --set-baseline
+python main.py --fail-on-regression
+```
 
 ---
 
 ## Portable Offline Windows `.exe` (USB Usage)
 
-To audit a Windows 11 laptop that has **no Git, no Python, and no internet connection**, use the standalone `WinDriftAuditor.exe` binary built via PyInstaller (`--onefile`).
-
-### 1. Get `WinDriftAuditor.exe`
-- **From GitHub Actions (Automated Build):** Open the repository's **Actions** tab -> **Build Portable Windows EXE** -> download the `WinDriftAuditor-Windows-x64` artifact (contains `WinDriftAuditor.exe` and `WinDriftAuditor.exe.sha256`).
-- **Or build locally on Windows:**
-  ```powershell
-  .\build_exe.ps1
-  ```
-
-### 2. Verify Integrity (Optional)
-```powershell
-Get-FileHash .\WinDriftAuditor.exe -Algorithm SHA256
-Get-Content .\WinDriftAuditor.exe.sha256
-```
-
-### 3. Run Directly From a USB Drive
-Copy `WinDriftAuditor.exe` onto a USB drive and plug it into the target Windows 11 laptop:
-- **Zero-CLI / Explorer usage:** Right-click `WinDriftAuditor.exe` -> **Run as administrator** (recommended so BitLocker and SMBv1 are evaluated). It runs the read-only audit, automatically opens the HTML dashboard in the default browser, and pauses before closing the window.
-- **CLI usage from PowerShell on the USB drive:**
-  ```powershell
-  # Capture a baseline on the target laptop (saved next to the .exe)
-  .\WinDriftAuditor.exe --set-baseline
-
-  # Run a drift comparison scan and open the HTML dashboard
-  .\WinDriftAuditor.exe
-
-  # Run headless / scripted without opening the browser
-  .\WinDriftAuditor.exe --no-open
-  ```
-
-All persistent outputs (`data\baseline.json`, `data\scans\`, and `reports\`) are automatically created **next to `WinDriftAuditor.exe`** on the USB drive, while bundled read-only templates and scripts stay isolated inside the package.
-
-> **Security Note (BTS Defense):** Because this binary is unsigned, Windows Defender SmartScreen may display an "Unknown publisher" warning when run on another PC; in production environments, internal security tools are signed with an Authenticode code-signing certificate.
+1. **Download:** Open **Actions** -> **Build Portable Windows EXE** -> download **`WinDriftAuditor-Windows-x64`** (`WinDriftAuditor.exe` + `WinDriftAuditor.exe.sha256`).
+2. **Or build locally on Windows:** `.\build_exe.ps1`
+3. **Verify integrity (optional):**
+   ```powershell
+   Get-FileHash .\WinDriftAuditor.exe -Algorithm SHA256
+   Get-Content .\WinDriftAuditor.exe.sha256
+   ```
+4. **Run from USB (no Git, Python, or internet needed):**
+   - Right-click `WinDriftAuditor.exe` -> **Run as administrator** to open the **interactive USB menu** (`[1]` Audit, `[2]` Capture Baseline, `[3]` Strict CIS Audit, `[4]` Multi-PC Fleet Report, `[5]` Exit).
+   - Persistent `data/` and `reports/` folders are created directly next to `WinDriftAuditor.exe` on the USB stick.
+   - You can drop a custom `config\rules.json` (or `config\profiles\<name>.json`) next to `WinDriftAuditor.exe` on the USB drive to override bundled rules without rebuilding.
 
 ---
 
-## Build Milestones
+## Automated Tests & Optional Admin Tools
 
-- [x] **Milestone 1 — Scaffolding & Rules:** Folder layout, `.gitignore`, `requirements.txt`, `README.md`, and `config/rules.json` with 5 foundational Windows 11 checks.
-- [x] **Milestone 2 — PowerShell Collector:** Read-only `collector/audit.ps1` handling permission errors gracefully and outputting the standardized JSON contract.
-- [x] **Milestone 3 — Python Engine & Drift Logic:** `engine/runner.py`, `engine/drift.py`, `engine/scorer.py`, and `main.py` (`--set-baseline` and default scan).
-- [x] **Milestone 4 — Plain-English HTML Dashboard:** Standalone `reporting/template.html`, `reporting/generator.py` with Jinja2 autoescaping, and `main.py --open` integration.
+Run the zero-framework `unittest` suite:
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+Optional administrator helpers (never executed by the auditor):
+
+```powershell
+# Lab self-signed Authenticode signing demo
+.\tools\sign_artifacts.ps1 -CreateSelfSignedCert
+
+# Schedule daily headless drift audits via Windows Task Scheduler
+.\tools\register_scheduled_audit.ps1 -Schedule Daily -Time 09:00
+```

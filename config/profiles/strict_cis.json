@@ -1,0 +1,176 @@
+{
+  "schema_version": "1.1",
+  "profile": "Windows 11 Strict CIS Hardening",
+  "description": "Stricter severity ratings and rebalanced scoring weights across all 11 Windows 11 controls, prioritizing credential protection, ransomware prevention, boot integrity, and tamper resistance.",
+  "rules": {
+    "WIN-FW-01": {
+      "check_id": "WIN-FW-01",
+      "title": "Windows Defender Firewall (All Profiles Enabled)",
+      "category": "Network Security",
+      "severity": "HIGH",
+      "weight": 10,
+      "requires_admin": false,
+      "expected_value": "Domain=True, Private=True, Public=True",
+      "description": "Verifies that all three Windows Defender Firewall profiles (Domain, Private, and Public) are enabled.",
+      "risk_and_attack_prevented": "Prevents unauthorized inbound network connections, automated port scanning, lateral movement across local or public Wi-Fi networks, and direct exploitation of locally listening services (such as SMB, RDP, or WinRM).",
+      "mitre_or_cis_reference": "CIS Microsoft Windows 11 Benchmark Section 9 (Windows Defender Firewall)",
+      "remediation_steps": [
+        "Open Windows Security -> 'Firewall & network protection' and ensure Domain, Private, and Public profiles are all On.",
+        "Optional (Administrator PowerShell): Run 'Set-NetFirewallProfile -Profile Domain,Public,Private -Enabled True'."
+      ]
+    },
+    "WIN-AV-01": {
+      "check_id": "WIN-AV-01",
+      "title": "Microsoft Defender Real-Time Protection",
+      "category": "Endpoint Protection",
+      "severity": "CRITICAL",
+      "weight": 12,
+      "requires_admin": false,
+      "expected_value": "RealTimeProtectionEnabled=True",
+      "description": "Verifies that Microsoft Defender Antivirus real-time scanning is actively monitoring files and processes.",
+      "risk_and_attack_prevented": "Prevents malware, ransomware, trojans, and malicious scripts from executing silently on disk or in memory (Defense Evasion, MITRE ATT&CK T1562.001).",
+      "mitre_or_cis_reference": "CIS Microsoft Windows 11 Benchmark (Microsoft Defender Antivirus) / MITRE ATT&CK T1562.001",
+      "remediation_steps": [
+        "Open Windows Security -> 'Virus & threat protection' -> 'Manage settings' and switch 'Real-time protection' On.",
+        "Optional (Administrator PowerShell): Run 'Set-MpPreference -DisableRealtimeMonitoring $false'."
+      ]
+    },
+    "WIN-AV-02": {
+      "check_id": "WIN-AV-02",
+      "title": "Defender Tamper Protection & Signature Freshness",
+      "category": "Endpoint Protection",
+      "severity": "CRITICAL",
+      "weight": 8,
+      "requires_admin": false,
+      "expected_value": "IsTamperProtected=True, AntivirusSignatureAge<=7d",
+      "description": "Verifies that Microsoft Defender Tamper Protection is enabled and antivirus signatures are no older than 7 days.",
+      "risk_and_attack_prevented": "Stops malware and rogue scripts from silently disabling Defender protections and keeps detections current against active ransomware families.",
+      "mitre_or_cis_reference": "CIS Microsoft Windows 11 Benchmark (Tamper Protection) / MITRE ATT&CK T1562.001",
+      "remediation_steps": [
+        "Open Windows Security -> 'Virus & threat protection' -> 'Manage settings' and turn 'Tamper Protection' On.",
+        "Run 'Update-MpSignature' in Administrator PowerShell to refresh definitions immediately."
+      ]
+    },
+    "WIN-SMB-01": {
+      "check_id": "WIN-SMB-01",
+      "title": "SMBv1 Legacy Protocol Disabled",
+      "category": "Legacy Protocols",
+      "severity": "CRITICAL",
+      "weight": 10,
+      "requires_admin": true,
+      "expected_value": "SMBv1 Disabled (EnableSMB1Protocol=False)",
+      "description": "Verifies that the deprecated SMBv1 file-sharing protocol is disabled on Windows 11.",
+      "risk_and_attack_prevented": "Prevents wormable remote code execution flaws such as EternalBlue (MS17-010 / WannaCry / NotPetya) and unencrypted SMB relay attacks.",
+      "mitre_or_cis_reference": "CIS Microsoft Windows 11 Benchmark (Disable SMBv1) / MS17-010 (EternalBlue)",
+      "remediation_steps": [
+        "Disable 'SMB 1.0/CIFS File Sharing Support' in 'Turn Windows features on or off' and restart.",
+        "Optional (Administrator PowerShell): Run 'Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force'."
+      ]
+    },
+    "WIN-UAC-01": {
+      "check_id": "WIN-UAC-01",
+      "title": "User Account Control (UAC) Enabled",
+      "category": "Access Control",
+      "severity": "HIGH",
+      "weight": 8,
+      "requires_admin": false,
+      "expected_value": "EnableLUA=1, ConsentPromptBehaviorAdmin!=0",
+      "description": "Verifies that User Account Control (UAC) is enabled and prompts administrators before elevation.",
+      "risk_and_attack_prevented": "Prevents silent privilege escalation by malicious apps or compromised user processes (MITRE ATT&CK T1548.002).",
+      "mitre_or_cis_reference": "CIS Microsoft Windows 11 Benchmark Section 2.3.17 / MITRE ATT&CK T1548.002",
+      "remediation_steps": [
+        "Open 'Change User Account Control settings' and move the slider to 'Always notify' (strict CIS posture) or at least the default level."
+      ]
+    },
+    "WIN-BIT-01": {
+      "check_id": "WIN-BIT-01",
+      "title": "BitLocker OS Drive Encryption (C:)",
+      "category": "Data Protection",
+      "severity": "CRITICAL",
+      "weight": 10,
+      "requires_admin": true,
+      "expected_value": "C: ProtectionStatus=On, VolumeStatus=FullyEncrypted",
+      "description": "Verifies that BitLocker full-disk encryption is actively protecting the Windows operating system volume (C:).",
+      "risk_and_attack_prevented": "Protects sensitive data and SAM/SYSTEM credentials against physical theft and offline disk extraction attacks.",
+      "mitre_or_cis_reference": "CIS Microsoft Windows 11 Benchmark (BitLocker) / NIST SP 800-111",
+      "remediation_steps": [
+        "Enable BitLocker for drive C: in Settings or Control Panel and store the 48-digit recovery key safely in Entra ID or offline escrow."
+      ]
+    },
+    "WIN-RDP-01": {
+      "check_id": "WIN-RDP-01",
+      "title": "Remote Desktop (RDP) Disabled or Protected by NLA",
+      "category": "Remote Access",
+      "severity": "CRITICAL",
+      "weight": 10,
+      "requires_admin": false,
+      "expected_value": "RDP Disabled (fDenyTSConnections=1) OR NLA Required (UserAuthentication=1)",
+      "description": "Verifies that Remote Desktop is disabled or enforces Network Level Authentication (NLA).",
+      "risk_and_attack_prevented": "Blocks unauthenticated RDP exposure and pre-auth exploits—one of the primary initial access vectors for ransomware (MITRE ATT&CK T1021.001).",
+      "mitre_or_cis_reference": "CIS Microsoft Windows 11 Benchmark 18.10.57 / MITRE ATT&CK T1021.001",
+      "remediation_steps": [
+        "Disable Remote Desktop if unused, or enforce Network Level Authentication under Settings -> System -> Remote Desktop."
+      ]
+    },
+    "WIN-CRED-01": {
+      "check_id": "WIN-CRED-01",
+      "title": "LSA Protection (RunAsPPL) Enabled",
+      "category": "Credential Security",
+      "severity": "CRITICAL",
+      "weight": 10,
+      "requires_admin": false,
+      "expected_value": "RunAsPPL in {1, 2} (LSA Protected Process Light enabled)",
+      "description": "Verifies that LSASS runs as a Protected Process Light (RunAsPPL / RunAsPPLBoot).",
+      "risk_and_attack_prevented": "Prevents Mimikatz-style LSASS memory dumping used to steal NTLM hashes, Kerberos tickets, and plaintext credentials (MITRE ATT&CK T1003.001).",
+      "mitre_or_cis_reference": "CIS Microsoft Windows 11 Benchmark 18.4.1 / MITRE ATT&CK T1003.001",
+      "remediation_steps": [
+        "Enable 'Local Security Authority protection' under Windows Security -> 'Device security' -> 'Core isolation details' and reboot."
+      ]
+    },
+    "WIN-ACC-01": {
+      "check_id": "WIN-ACC-01",
+      "title": "Built-in Guest Account Disabled & Local Admin Audit",
+      "category": "Account Hygiene",
+      "severity": "HIGH",
+      "weight": 7,
+      "requires_admin": false,
+      "expected_value": "GuestEnabled=False",
+      "description": "Verifies that the built-in Guest account (SID *-501) is disabled and reports local Administrators count.",
+      "risk_and_attack_prevented": "Removes unauthenticated/anonymous local access paths abused for persistence and lateral movement (MITRE ATT&CK T1078.001).",
+      "mitre_or_cis_reference": "CIS Microsoft Windows 11 Benchmark 2.3.1.2 / MITRE ATT&CK T1078.001",
+      "remediation_steps": [
+        "Disable the built-in Guest account and remove unnecessary users from the local Administrators group."
+      ]
+    },
+    "WIN-PS-01": {
+      "check_id": "WIN-PS-01",
+      "title": "PowerShell Script Block Logging & Execution Policy",
+      "category": "Logging & Scripting",
+      "severity": "HIGH",
+      "weight": 7,
+      "requires_admin": false,
+      "expected_value": "EnableScriptBlockLogging=1, LocalMachinePolicy not Bypass/Unrestricted",
+      "description": "Verifies that PowerShell Script Block Logging is enabled and LocalMachine execution policy is not Bypass or Unrestricted.",
+      "risk_and_attack_prevented": "Provides forensic visibility into obfuscated PowerShell attacks (Event ID 4104) and limits casual execution of untrusted scripts (MITRE ATT&CK T1059.001).",
+      "mitre_or_cis_reference": "CIS Microsoft Windows 11 Benchmark 18.10.89 / MITRE ATT&CK T1059.001",
+      "remediation_steps": [
+        "Enable 'Turn on PowerShell Script Block Logging' via Group Policy and set LocalMachine execution policy to RemoteSigned or AllSigned."
+      ]
+    },
+    "WIN-BOOT-01": {
+      "check_id": "WIN-BOOT-01",
+      "title": "UEFI Secure Boot Enabled",
+      "category": "Firmware & Boot Integrity",
+      "severity": "CRITICAL",
+      "weight": 8,
+      "requires_admin": true,
+      "expected_value": "SecureBootEnabled=True",
+      "description": "Verifies that UEFI Secure Boot validates bootloader and kernel signatures at startup.",
+      "risk_and_attack_prevented": "Prevents bootkits, rootkits, and unsigned pre-OS tampering before Windows defenses initialize (MITRE ATT&CK T1542.003).",
+      "mitre_or_cis_reference": "CIS Microsoft Windows 11 Benchmark (UEFI Secure Boot) / MITRE ATT&CK T1542.003",
+      "remediation_steps": [
+        "Enable UEFI mode and Secure Boot inside your device's UEFI/BIOS firmware settings."
+      ]
+    }
+  }
+}

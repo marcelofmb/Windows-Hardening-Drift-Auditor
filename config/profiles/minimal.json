@@ -1,0 +1,83 @@
+{
+  "schema_version": "1.1",
+  "profile": "Windows 11 Minimal Baseline (5 Foundational Checks)",
+  "description": "Original 5 foundational Windows 11 checks for fast triage audits. Enables strict_rule_filter so only these 5 controls are scored and displayed.",
+  "strict_rule_filter": true,
+  "rules": {
+    "WIN-FW-01": {
+      "check_id": "WIN-FW-01",
+      "title": "Windows Defender Firewall (All Profiles Enabled)",
+      "category": "Network Security",
+      "severity": "HIGH",
+      "weight": 20,
+      "requires_admin": false,
+      "expected_value": "Domain=True, Private=True, Public=True",
+      "description": "Verifies that all three Windows Defender Firewall profiles (Domain, Private, and Public) are enabled.",
+      "risk_and_attack_prevented": "Prevents unauthorized inbound network connections, automated port scanning, lateral movement, and direct exploitation of locally listening services.",
+      "mitre_or_cis_reference": "CIS Microsoft Windows 11 Benchmark Section 9 (Windows Defender Firewall)",
+      "remediation_steps": [
+        "Open Windows Security -> 'Firewall & network protection' and turn Domain, Private, and Public profiles On."
+      ]
+    },
+    "WIN-AV-01": {
+      "check_id": "WIN-AV-01",
+      "title": "Microsoft Defender Real-Time Protection",
+      "category": "Endpoint Protection",
+      "severity": "CRITICAL",
+      "weight": 25,
+      "requires_admin": false,
+      "expected_value": "RealTimeProtectionEnabled=True",
+      "description": "Verifies that Microsoft Defender Antivirus real-time scanning is actively monitoring files and processes.",
+      "risk_and_attack_prevented": "Prevents malware, ransomware, and malicious scripts from executing silently on disk or in memory (MITRE ATT&CK T1562.001).",
+      "mitre_or_cis_reference": "CIS Microsoft Windows 11 Benchmark / MITRE ATT&CK T1562.001",
+      "remediation_steps": [
+        "Open Windows Security -> 'Virus & threat protection' -> 'Manage settings' and switch 'Real-time protection' On."
+      ]
+    },
+    "WIN-SMB-01": {
+      "check_id": "WIN-SMB-01",
+      "title": "SMBv1 Legacy Protocol Disabled",
+      "category": "Legacy Protocols",
+      "severity": "CRITICAL",
+      "weight": 25,
+      "requires_admin": true,
+      "expected_value": "SMBv1 Disabled (EnableSMB1Protocol=False)",
+      "description": "Verifies that the deprecated SMBv1 file-sharing protocol is disabled on Windows 11.",
+      "risk_and_attack_prevented": "Prevents wormable remote code execution flaws such as EternalBlue (MS17-010 / WannaCry) and unencrypted SMB relay attacks.",
+      "mitre_or_cis_reference": "CIS Microsoft Windows 11 Benchmark (Disable SMBv1) / MS17-010",
+      "remediation_steps": [
+        "Uncheck 'SMB 1.0/CIFS File Sharing Support' in 'Turn Windows features on or off' and restart."
+      ]
+    },
+    "WIN-UAC-01": {
+      "check_id": "WIN-UAC-01",
+      "title": "User Account Control (UAC) Enabled",
+      "category": "Access Control",
+      "severity": "HIGH",
+      "weight": 15,
+      "requires_admin": false,
+      "expected_value": "EnableLUA=1, ConsentPromptBehaviorAdmin!=0",
+      "description": "Verifies that User Account Control (UAC) is enabled and prompts administrators.",
+      "risk_and_attack_prevented": "Prevents silent privilege escalation by malicious apps or compromised user processes (MITRE ATT&CK T1548.002).",
+      "mitre_or_cis_reference": "CIS Microsoft Windows 11 Benchmark Section 2.3.17 / MITRE ATT&CK T1548.002",
+      "remediation_steps": [
+        "Open 'Change User Account Control settings' and move the slider to at least the default level."
+      ]
+    },
+    "WIN-BIT-01": {
+      "check_id": "WIN-BIT-01",
+      "title": "BitLocker OS Drive Encryption (C:)",
+      "category": "Data Protection",
+      "severity": "HIGH",
+      "weight": 15,
+      "requires_admin": true,
+      "expected_value": "C: ProtectionStatus=On, VolumeStatus=FullyEncrypted",
+      "description": "Verifies that BitLocker full-disk encryption is actively protecting the Windows operating system volume (C:).",
+      "risk_and_attack_prevented": "Protects sensitive data and SAM/SYSTEM credentials against physical theft and offline disk extraction attacks.",
+      "mitre_or_cis_reference": "CIS Microsoft Windows 11 Benchmark (BitLocker) / NIST SP 800-111",
+      "remediation_steps": [
+        "Turn on BitLocker / Device Encryption for drive C: and back up the 48-digit recovery key safely."
+      ]
+    }
+  }
+}

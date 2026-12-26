@@ -119,10 +119,12 @@ def build_report(
     drift_result: dict[str, Any],
     rules_path: Path = DEFAULT_RULES_PATH,
     scan_file: Path | str | None = None,
+    history: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Merge scan data, drift results, and rules.json metadata into one unified report dict."""
+    """Merge scan data, drift results, rules metadata, and history into one unified report dict."""
     rules_config = load_rules(rules_path)
     rules_by_id: dict[str, dict[str, Any]] = rules_config["rules"]
+    strict_filter = bool(rules_config.get("strict_rule_filter", False))
     drift_by_id: dict[str, dict[str, Any]] = drift_result.get("checks", {})
 
     merged_checks: list[dict[str, Any]] = []
@@ -133,6 +135,9 @@ def build_report(
 
     for check in scan_data.get("checks", []):
         check_id = str(check["check_id"])
+        if strict_filter and check_id not in rules_by_id:
+            continue
+
         rule_meta = rules_by_id.get(check_id, {})
         drift_meta = drift_by_id.get(check_id, {})
 
@@ -179,6 +184,33 @@ def build_report(
 
     score_summary = calculate_score(merged_checks)
 
+    filtered_summary = dict(drift_result.get("summary", {}))
+    if strict_filter:
+        filtered_summary = {
+            "REGRESSION": sum(1 for c in merged_checks if c["drift_status"] == "REGRESSION"),
+            "IMPROVEMENT": sum(1 for c in merged_checks if c["drift_status"] == "IMPROVEMENT"),
+            "UNCHANGED": sum(1 for c in merged_checks if c["drift_status"] == "UNCHANGED"),
+            "NEW": sum(1 for c in merged_checks if c["drift_status"] == "NEW"),
+            "CHANGED": sum(1 for c in merged_checks if c["drift_status"] == "CHANGED"),
+        }
+
+    default_integrity = {
+        "status": "NO_BASELINE",
+        "manifest_path": None,
+        "expected_sha256": None,
+        "actual_sha256": None,
+        "hmac_verified": None,
+        "tampered": False,
+        "message": "No baseline integrity data available.",
+    }
+    integrity = dict(drift_result.get("integrity") or default_integrity)
+
+    removed_checks = [
+        item
+        for item in drift_result.get("removed_checks", [])
+        if not strict_filter or item.get("check_id") in rules_by_id
+    ]
+
     return {
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "scan_file": str(scan_file) if scan_file is not None else None,
@@ -194,10 +226,11 @@ def build_report(
             "baseline_path": drift_result.get("baseline_path"),
             "baseline_timestamp": drift_result.get("baseline_timestamp"),
             "baseline_hostname": drift_result.get("baseline_hostname"),
-            "summary": dict(drift_result.get("summary", {})),
-            "has_regressions": bool(drift_result.get("has_regressions", False)),
-            "has_improvements": bool(drift_result.get("has_improvements", False)),
-            "removed_checks": list(drift_result.get("removed_checks", [])),
+            "integrity": integrity,
+            "summary": filtered_summary,
+            "has_regressions": len(regressions) > 0,
+            "has_improvements": len(improvements) > 0,
+            "removed_checks": removed_checks,
         },
         "alerts": {
             "regressions": regressions,
@@ -205,5 +238,6 @@ def build_report(
             "errors": errors,
             "failures": failures,
         },
+        "history": list(history or []),
         "checks": merged_checks,
     }

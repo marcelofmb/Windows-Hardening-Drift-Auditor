@@ -8,7 +8,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from engine.paths import BASELINE_PATH, COLLECTOR_PATH, SCANS_DIR
+from engine.integrity import write_baseline_manifest
+from engine.paths import BASELINE_PATH, COLLECTOR_PATH, SCANS_DIR, get_host_scans_dir
 
 DEFAULT_COLLECTOR_PATH = COLLECTOR_PATH
 DEFAULT_SCANS_DIR = SCANS_DIR
@@ -129,16 +130,19 @@ def collect_scan(
 def save_scan(
     scan_data: dict[str, Any],
     scans_dir: Path = DEFAULT_SCANS_DIR,
+    per_host: bool = False,
 ) -> Path:
     """Persist a validated scan dictionary as scan_YYYYMMDD_HHMMSS.json."""
-    scans_dir = Path(scans_dir)
-    scans_dir.mkdir(parents=True, exist_ok=True)
+    target_dir = Path(scans_dir)
+    if per_host:
+        target_dir = get_host_scans_dir(str(scan_data.get("hostname", "")), scans_root=target_dir)
+    target_dir.mkdir(parents=True, exist_ok=True)
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-    candidate = scans_dir / f"scan_{stamp}.json"
+    candidate = target_dir / f"scan_{stamp}.json"
     counter = 1
     while candidate.exists():
-        candidate = scans_dir / f"scan_{stamp}_{counter}.json"
+        candidate = target_dir / f"scan_{stamp}_{counter}.json"
         counter += 1
 
     candidate.write_text(json.dumps(scan_data, indent=2) + "\n", encoding="utf-8")
@@ -150,6 +154,7 @@ def execute_scan(
     scans_dir: Path = DEFAULT_SCANS_DIR,
     timeout: int = 60,
     powershell_bin: str = "powershell",
+    per_host: bool = False,
 ) -> tuple[dict[str, Any], Path]:
     """Run the PowerShell collector, save the timestamped JSON scan, and return (data, path)."""
     scan_data = collect_scan(
@@ -157,7 +162,7 @@ def execute_scan(
         timeout=timeout,
         powershell_bin=powershell_bin,
     )
-    scan_path = save_scan(scan_data, scans_dir=scans_dir)
+    scan_path = save_scan(scan_data, scans_dir=scans_dir, per_host=per_host)
     return scan_data, scan_path
 
 
@@ -166,6 +171,7 @@ def run_audit(
     scans_dir: Path = DEFAULT_SCANS_DIR,
     timeout: int = 60,
     powershell_bin: str = "powershell",
+    per_host: bool = False,
 ) -> dict[str, Any]:
     """Convenience wrapper that executes a scan, saves it, and returns the parsed dictionary."""
     scan_data, _ = execute_scan(
@@ -173,6 +179,7 @@ def run_audit(
         scans_dir=scans_dir,
         timeout=timeout,
         powershell_bin=powershell_bin,
+        per_host=per_host,
     )
     return scan_data
 
@@ -180,9 +187,17 @@ def run_audit(
 def save_baseline(
     scan_data: dict[str, Any],
     baseline_path: Path = DEFAULT_BASELINE_PATH,
+    write_manifest: bool = True,
+    hmac_key: str | None = None,
 ) -> Path:
-    """Write the given scan dictionary as the baseline snapshot (data/baseline.json)."""
+    """Write the given scan dictionary as a baseline snapshot and record its integrity manifest."""
     baseline_path = Path(baseline_path)
     baseline_path.parent.mkdir(parents=True, exist_ok=True)
     baseline_path.write_text(json.dumps(scan_data, indent=2) + "\n", encoding="utf-8")
+    if write_manifest:
+        write_baseline_manifest(
+            baseline_path,
+            hostname=str(scan_data.get("hostname", "")),
+            hmac_key=hmac_key,
+        )
     return baseline_path
