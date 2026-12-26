@@ -52,7 +52,7 @@ class TestCLI(unittest.TestCase):
     def test_help_works_from_unrelated_cwd(self) -> None:
         proc = subprocess.run(
             [sys.executable, str(REPO_ROOT / "main.py"), "--help"],
-            cwd="/tmp",
+            cwd=tempfile.gettempdir(),
             capture_output=True,
             text=True,
             check=False,
